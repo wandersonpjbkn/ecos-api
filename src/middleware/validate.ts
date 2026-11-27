@@ -205,6 +205,33 @@ export const validateFeatured = (req: AuthRequest, res: Response, next: NextFunc
   next()
 }
 
+const CLUB_READING_FIELDS = ['month', 'rating']
+const isMonth = (v: unknown): boolean => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v)
+const isRating = (v: unknown): boolean =>
+  v === undefined ||
+  v === null ||
+  (typeof v === 'number' && v >= 0.5 && v <= 5 && Number.isInteger(v * 2))
+
+const isClubReading = (reading: unknown): boolean => {
+  if (reading === null) return true
+  if (typeof reading !== 'object' || Array.isArray(reading)) return false
+  const fields = reading as Record<string, unknown>
+  return (
+    Object.keys(fields).every((key) => CLUB_READING_FIELDS.includes(key)) &&
+    isMonth(fields.month) &&
+    isRating(fields.rating)
+  )
+}
+
+export const validateClubReading = (req: AuthRequest, res: Response, next: NextFunction): void => {
+  const keys = Object.keys(req.body ?? {})
+  if (keys.length !== 1 || !('clubReading' in req.body) || !isClubReading(req.body.clubReading)) {
+    res.status(400).json({ error: 'Não foi possível salvar a leitura do clube. Tente de novo.' })
+    return
+  }
+  next()
+}
+
 // ── Params ────────────────────────────────────────────────────────
 
 export const validateObjectId =

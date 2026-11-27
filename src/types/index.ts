@@ -13,6 +13,7 @@ export type Resource =
   | 'permissions'
   | 'claim'
   | 'featured'
+  | 'clubReading'
 export type Action = 'create' | 'read' | 'update' | 'delete'
 
 export interface SupabaseJwtPayload {

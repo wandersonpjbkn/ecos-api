@@ -10,6 +10,7 @@ import {
   validateObjectId,
   validateReplaceBook,
   validateBookSearch,
+  validateClubReading,
   validateFeatured,
   validateUpdateBook,
 } from '@/middleware/validate.js'
@@ -267,6 +268,37 @@ router.patch(
     } catch (err) {
       console.error('[PATCH /books/:id/featured]', err)
       handleDataError(res, err, 'Não foi possível salvar o destaque. Tente de novo.')
+    }
+  },
+)
+
+// ── PATCH /books/:id/club-reading ─────────────────────────────────
+router.patch(
+  '/:id/club-reading',
+  authRateLimit,
+  validateObjectId('id'),
+  authenticate,
+  authorize('clubReading', 'update'),
+  validateClubReading,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const book = await Book.findById(req.params.id)
+      if (!book) {
+        res.status(404).json({ error: 'Não achamos esse livro. Ele pode ter saído do catálogo.' })
+        return
+      }
+
+      const reading = req.body.clubReading as { month: string; rating?: number | null } | null
+      book.clubReading = reading ? { month: reading.month, rating: reading.rating ?? null } : null
+      await book.save()
+
+      console.log(
+        `[PATCH /books/:id/club-reading] "${book.titulo}" ${reading ? 'marcado' : 'desmarcado'} por ${req.user!.email}`,
+      )
+      res.json(publicBook(book.toObject()))
+    } catch (err) {
+      console.error('[PATCH /books/:id/club-reading]', err)
+      handleDataError(res, err, 'Não foi possível salvar a leitura do clube. Tente de novo.')
     }
   },
 )

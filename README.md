@@ -62,14 +62,15 @@ yarn dev
 
 ### Books
 
-| Método | Rota                | Permissão mínima    |
-| ------ | ------------------- | ------------------- |
-| GET    | /books              | viewer              |
-| GET    | /books/:id          | viewer              |
-| POST   | /books              | editor              |
-| PATCH  | /books/:id          | editor (próprio)    |
-| PATCH  | /books/:id/featured | `featured: update`  |
-| DELETE | /books/:id          | admin               |
+| Método | Rota                    | Permissão mínima      |
+| ------ | ----------------------- | --------------------- |
+| GET    | /books                  | viewer                |
+| GET    | /books/:id              | viewer                |
+| POST   | /books                  | editor                |
+| PATCH  | /books/:id              | editor (próprio)      |
+| PATCH  | /books/:id/featured     | `featured: update`    |
+| PATCH  | /books/:id/club-reading | `clubReading: update` |
+| DELETE | /books/:id              | admin                 |
 
 ### Users
 
