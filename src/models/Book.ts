@@ -23,6 +23,12 @@ export interface IBook {
   published_year?: number
 
   edit_history: EditHistoryEntry[]
+  featured?: BookFeatured | null
+}
+
+export interface BookFeatured {
+  by: Types.ObjectId
+  at: Date
 }
 
 const EditHistorySchema = new Schema<EditHistoryEntry>(
@@ -31,6 +37,14 @@ const EditHistorySchema = new Schema<EditHistoryEntry>(
     previous_value: { type: String, default: '' },
     edited_at: { type: Date, required: true },
     edited_by: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  },
+  { _id: false },
+)
+
+const FeaturedSchema = new Schema<BookFeatured>(
+  {
+    by: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    at: { type: Date, required: true },
   },
   { _id: false },
 )
@@ -60,6 +74,7 @@ const BookSchema = new Schema<IBook>(
     published_year: { type: Number },
 
     edit_history: { type: [EditHistorySchema], default: [] },
+    featured: { type: FeaturedSchema, default: null },
   },
   {
     timestamps: { createdAt: 'added_at', updatedAt: 'updated_at' },

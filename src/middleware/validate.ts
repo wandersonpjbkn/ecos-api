@@ -196,6 +196,15 @@ export const validateBookSearch = (req: AuthRequest, res: Response, next: NextFu
   next()
 }
 
+export const validateFeatured = (req: AuthRequest, res: Response, next: NextFunction): void => {
+  const keys = Object.keys(req.body ?? {})
+  if (typeof req.body?.featured !== 'boolean' || keys.length !== 1) {
+    res.status(400).json({ error: 'Não foi possível salvar o destaque. Tente de novo.' })
+    return
+  }
+  next()
+}
+
 // ── Params ────────────────────────────────────────────────────────
 
 export const validateObjectId =

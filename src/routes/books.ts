@@ -10,6 +10,7 @@ import {
   validateObjectId,
   validateReplaceBook,
   validateBookSearch,
+  validateFeatured,
   validateUpdateBook,
 } from '@/middleware/validate.js'
 import { Book } from '@/models/Book.js'
@@ -235,6 +236,37 @@ router.patch(
     } catch (err) {
       console.error('[PATCH /books/:id]', err)
       handleDataError(res, err, 'Não foi possível salvar o livro. Tente de novo.')
+    }
+  },
+)
+
+// ── PATCH /books/:id/featured ─────────────────────────────────────
+router.patch(
+  '/:id/featured',
+  authRateLimit,
+  validateObjectId('id'),
+  authenticate,
+  authorize('featured', 'update'),
+  validateFeatured,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const book = await Book.findById(req.params.id)
+      if (!book) {
+        res.status(404).json({ error: 'Não achamos esse livro. Ele pode ter saído do catálogo.' })
+        return
+      }
+
+      const user = req.user!
+      book.featured = req.body.featured ? { by: user._id, at: new Date() } : null
+      await book.save()
+
+      console.log(
+        `[PATCH /books/:id/featured] "${book.titulo}" ${req.body.featured ? 'marcado' : 'desmarcado'} por ${user.email}`,
+      )
+      res.json(publicBook(book.toObject()))
+    } catch (err) {
+      console.error('[PATCH /books/:id/featured]', err)
+      handleDataError(res, err, 'Não foi possível salvar o destaque. Tente de novo.')
     }
   },
 )

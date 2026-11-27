@@ -9,6 +9,7 @@ export const RESOURCES = [
   'subgeneros',
   'permissions',
   'claim',
+  'featured',
 ] as const
 
 export const ACTIONS = ['create', 'read', 'update', 'delete'] as const
@@ -22,6 +23,7 @@ export const CONFIGURABLE: Record<(typeof RESOURCES)[number], (typeof ACTIONS)[n
   subgeneros: ['create', 'read', 'update', 'delete'],
   permissions: [],
   claim: ['create', 'update'],
+  featured: ['update'],
 }
 
 export const DEFAULT_PERMISSIONS = [
@@ -34,6 +36,7 @@ export const DEFAULT_PERMISSIONS = [
   { role: 'admin', resource: 'subgeneros', actions: ['create', 'read', 'update', 'delete'] },
   { role: 'admin', resource: 'permissions', actions: ['create', 'read', 'update', 'delete'] },
   { role: 'admin', resource: 'claim', actions: ['create', 'update'] },
+  { role: 'admin', resource: 'featured', actions: ['update'] },
 
   // ── editor ──────────────────────────────────
   { role: 'editor', resource: 'books', actions: ['create', 'read', 'update'] },
@@ -44,6 +47,7 @@ export const DEFAULT_PERMISSIONS = [
   { role: 'editor', resource: 'subgeneros', actions: ['create', 'read'] },
   { role: 'editor', resource: 'permissions', actions: [] },
   { role: 'editor', resource: 'claim', actions: ['update'] },
+  { role: 'editor', resource: 'featured', actions: ['update'] },
 
   // ── viewer ──────────────────────────────────
   { role: 'viewer', resource: 'books', actions: ['read'] },
@@ -54,4 +58,5 @@ export const DEFAULT_PERMISSIONS = [
   { role: 'viewer', resource: 'subgeneros', actions: ['read'] },
   { role: 'viewer', resource: 'permissions', actions: [] },
   { role: 'viewer', resource: 'claim', actions: [] },
+  { role: 'viewer', resource: 'featured', actions: [] },
 ] as const
