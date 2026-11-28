@@ -14,6 +14,7 @@ import { Book } from '@/models/Book.js'
 import { ClaimHistory } from '@/models/ClaimHistory.js'
 import { Midia } from '@/models/Midia.js'
 import { Permission } from '@/models/Permission.js'
+import { ReadingStatus } from '@/models/ReadingStatus.js'
 import { User } from '@/models/User.js'
 import readingRoutes from '@/routes/reading.js'
 import type { AuthRequest } from '@/types/index.ts'
@@ -407,6 +408,7 @@ router.delete(
         { $unset: { quem_user_id: '' } },
       )
       await user.deleteOne()
+      await ReadingStatus.deleteMany({ user_id: user._id })
 
       console.log(
         `[DELETE /users/:id] ${user.email} removido por ${req.user!.email}; ${released.modifiedCount} livro(s) com o nome`,
