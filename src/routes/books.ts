@@ -15,6 +15,7 @@ import {
   validateUpdateBook,
 } from '@/middleware/validate.js'
 import { Book } from '@/models/Book.js'
+import { Favorite } from '@/models/Favorite.js'
 import { ReadingStatus, type ReadingStatusValue } from '@/models/ReadingStatus.js'
 import type { AuthRequest } from '@/types/index.ts'
 import { isbnSourceOf, markBookEdit, PANEL_TRACKED, recordBookEdit } from '@/utils/bookEdit.js'
@@ -319,6 +320,7 @@ router.delete(
       }
 
       await ReadingStatus.deleteMany({ book_id: book._id })
+      await Favorite.deleteMany({ book_id: book._id })
 
       console.log(`[DELETE /books/:id] "${book.titulo}" removido por ${req.user!.email}`)
       res.status(204).send()

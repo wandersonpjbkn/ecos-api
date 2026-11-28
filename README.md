@@ -74,12 +74,15 @@ yarn dev
 
 ### Users
 
-| Método | Rota            | Permissão mínima |
-| ------ | --------------- | ---------------- |
-| GET    | /users          | editor           |
-| GET    | /users/me       | qualquer         |
-| PATCH  | /users/me       | qualquer         |
-| PATCH  | /users/:id/role | admin            |
+| Método | Rota                        | Permissão mínima         |
+| ------ | --------------------------- | ------------------------ |
+| GET    | /users                      | editor                   |
+| GET    | /users/me                   | qualquer                 |
+| PATCH  | /users/me                   | qualquer                 |
+| PATCH  | /users/:id/role             | admin                    |
+| GET    | /users/me/favorites         | qualquer, só os próprios |
+| PUT    | /users/me/favorites/:bookId | qualquer, só os próprios |
+| DELETE | /users/me/favorites/:bookId | qualquer, só os próprios |
 
 ### Subgêneros
 
