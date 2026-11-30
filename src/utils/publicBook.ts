@@ -17,10 +17,19 @@ const PUBLIC_FIELDS = [
   'added_at',
 ] as const
 
-export const publicBook = (book: object) =>
-  Object.fromEntries(
+const publicClubReading = (reading: unknown) => {
+  if (!reading || typeof reading !== 'object') return null
+  const { month, rating } = reading as { month?: unknown; rating?: unknown }
+  return { month, rating: rating ?? null }
+}
+
+export const publicBook = (book: object) => ({
+  ...Object.fromEntries(
     PUBLIC_FIELDS.filter((field) => field in book).map((field) => [
       field,
       (book as Record<string, unknown>)[field],
     ]),
-  )
+  ),
+  featured: Boolean((book as { featured?: unknown }).featured),
+  clubReading: publicClubReading((book as { clubReading?: unknown }).clubReading),
+})

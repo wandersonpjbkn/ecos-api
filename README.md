@@ -62,22 +62,27 @@ yarn dev
 
 ### Books
 
-| Método | Rota       | Permissão mínima |
-| ------ | ---------- | ---------------- |
-| GET    | /books     | viewer           |
-| GET    | /books/:id | viewer           |
-| POST   | /books     | editor           |
-| PATCH  | /books/:id | editor (próprio) |
-| DELETE | /books/:id | admin            |
+| Método | Rota                    | Permissão mínima      |
+| ------ | ----------------------- | --------------------- |
+| GET    | /books                  | viewer                |
+| GET    | /books/:id              | viewer                |
+| POST   | /books                  | editor                |
+| PATCH  | /books/:id              | editor (próprio)      |
+| PATCH  | /books/:id/featured     | `featured: update`    |
+| PATCH  | /books/:id/club-reading | `clubReading: update` |
+| DELETE | /books/:id              | admin                 |
 
 ### Users
 
-| Método | Rota            | Permissão mínima |
-| ------ | --------------- | ---------------- |
-| GET    | /users          | editor           |
-| GET    | /users/me       | qualquer         |
-| PATCH  | /users/me       | qualquer         |
-| PATCH  | /users/:id/role | admin            |
+| Método | Rota                        | Permissão mínima         |
+| ------ | --------------------------- | ------------------------ |
+| GET    | /users                      | editor                   |
+| GET    | /users/me                   | qualquer                 |
+| PATCH  | /users/me                   | qualquer                 |
+| PATCH  | /users/:id/role             | admin                    |
+| GET    | /users/me/favorites         | qualquer, só os próprios |
+| PUT    | /users/me/favorites/:bookId | qualquer, só os próprios |
+| DELETE | /users/me/favorites/:bookId | qualquer, só os próprios |
 
 ### Subgêneros
 

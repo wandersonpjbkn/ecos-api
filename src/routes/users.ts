@@ -12,9 +12,12 @@ import {
 } from '@/middleware/validate.js'
 import { Book } from '@/models/Book.js'
 import { ClaimHistory } from '@/models/ClaimHistory.js'
+import { Favorite } from '@/models/Favorite.js'
 import { Midia } from '@/models/Midia.js'
 import { Permission } from '@/models/Permission.js'
+import { ReadingStatus } from '@/models/ReadingStatus.js'
 import { User } from '@/models/User.js'
+import favoriteRoutes from '@/routes/favorites.js'
 import readingRoutes from '@/routes/reading.js'
 import type { AuthRequest } from '@/types/index.ts'
 import { applyOwnerFields, markBookEdit, OWNER_TRACKED, recordBookEdit } from '@/utils/bookEdit.js'
@@ -42,6 +45,7 @@ const router = Router()
 
 router.use(authenticate)
 router.use('/me/reading', readingRoutes)
+router.use('/me/favorites', favoriteRoutes)
 
 // ── GET /users ────────────────────────────────────────────────────
 router.get('/', authorize('users', 'read'), async (_req, res: Response) => {
@@ -407,6 +411,8 @@ router.delete(
         { $unset: { quem_user_id: '' } },
       )
       await user.deleteOne()
+      await ReadingStatus.deleteMany({ user_id: user._id })
+      await Favorite.deleteMany({ user_id: user._id })
 
       console.log(
         `[DELETE /users/:id] ${user.email} removido por ${req.user!.email}; ${released.modifiedCount} livro(s) com o nome`,
