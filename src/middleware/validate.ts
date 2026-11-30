@@ -226,7 +226,7 @@ const isClubReading = (reading: unknown): boolean => {
 export const validateClubReading = (req: AuthRequest, res: Response, next: NextFunction): void => {
   const keys = Object.keys(req.body ?? {})
   if (keys.length !== 1 || !('clubReading' in req.body) || !isClubReading(req.body.clubReading)) {
-    res.status(400).json({ error: 'Não foi possível salvar a leitura do clube. Tente de novo.' })
+    res.status(400).json({ error: 'Não foi possível salvar a leitura do encontro. Tente de novo.' })
     return
   }
   next()

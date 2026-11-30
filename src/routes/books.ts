@@ -299,7 +299,7 @@ router.patch(
       res.json(publicBook(book.toObject()))
     } catch (err) {
       console.error('[PATCH /books/:id/club-reading]', err)
-      handleDataError(res, err, 'Não foi possível salvar a leitura do clube. Tente de novo.')
+      handleDataError(res, err, 'Não foi possível salvar a leitura do encontro. Tente de novo.')
     }
   },
 )
