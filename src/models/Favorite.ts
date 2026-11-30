@@ -18,5 +18,6 @@ const FavoriteSchema = new Schema<IFavorite>(
 )
 
 FavoriteSchema.index({ user_id: 1, book_id: 1 }, { unique: true })
+FavoriteSchema.index({ book_id: 1 })
 
 export const Favorite = model<IFavorite>('Favorite', FavoriteSchema)

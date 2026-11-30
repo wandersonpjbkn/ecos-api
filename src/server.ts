@@ -5,7 +5,7 @@ import { connectDB } from '@/config/db.js'
 import { migrateBookAuthors } from '@/migrations/book-authors.js'
 import { removeBookGoogleId } from '@/migrations/book-google-id.js'
 import { removeBulkSearchMarks } from '@/migrations/book-search-marks.js'
-import { removeOrphanReadings } from '@/migrations/orphan-readings.js'
+import { removeOrphanMarks } from '@/migrations/orphan-readings.js'
 import { seedPermissions } from '@/utils/seed.js'
 
 // ── Startup ───────────────────────────────────────────────────────
@@ -15,7 +15,7 @@ const start = async () => {
   await migrateBookAuthors()
   await removeBookGoogleId()
   await removeBulkSearchMarks()
-  await removeOrphanReadings()
+  await removeOrphanMarks()
 
   const PORT = Number(process.env.API_PORT ?? 3000)
   const HOST = process.env.API_LOCALHOST
