@@ -103,4 +103,32 @@ describe('POST /books duplicate lock', () => {
     expect(res.status).toBe(201)
     expect(create).toHaveBeenCalledOnce()
   })
+
+  it('tells apart titles written in other alphabets', async () => {
+    candidates([{ ...existing, titulo: 'ノルウェイの森' }])
+    vi.spyOn(Book, 'create').mockResolvedValue({
+      toObject: () => ({ ...existing, titulo: '海辺のカフカ' }),
+    } as never)
+
+    const res = await send({ titulo: '海辺のカフカ' })
+
+    expect(res.status).toBe(201)
+  })
+
+  it('still refuses the same title in another alphabet', async () => {
+    candidates([{ ...existing, titulo: 'Война и мир' }])
+    const res = await send({ titulo: '  война И МИР ' })
+    expect(res.status).toBe(409)
+  })
+
+  it('never matches a title without letters or numbers', async () => {
+    candidates([{ ...existing, titulo: '!!!' }])
+    vi.spyOn(Book, 'create').mockResolvedValue({
+      toObject: () => ({ ...existing, titulo: '???' }),
+    } as never)
+
+    const res = await send({ titulo: '???' })
+
+    expect(res.status).toBe(201)
+  })
 })

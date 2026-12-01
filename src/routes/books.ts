@@ -21,7 +21,7 @@ import type { AuthRequest } from '@/types/index.ts'
 import { isbnSourceOf, markBookEdit, PANEL_TRACKED, recordBookEdit } from '@/utils/bookEdit.js'
 import { applyBookPerson, creditablePeople } from '@/utils/bookPerson.js'
 import { searchCandidates } from '@/utils/enrichment.js'
-import { slugify } from '@/utils/global.js'
+import { titleKey } from '@/utils/global.js'
 import { handleDataError } from '@/utils/httpErrors.js'
 import { publicBook } from '@/utils/publicBook.js'
 
@@ -169,8 +169,10 @@ router.post(
       const sameAuthors = await Book.find({ authors: { $all: authorIds, $size: authorIds.length } })
         .select('titulo')
         .lean()
-      const titleSlug = slugify(String(payload.titulo))
-      const existing = sameAuthors.find((candidate) => slugify(candidate.titulo) === titleSlug)
+      const key = titleKey(String(payload.titulo))
+      const existing = key
+        ? sameAuthors.find((candidate) => titleKey(candidate.titulo) === key)
+        : undefined
       if (existing) {
         res.status(409).json({
           error: `O livro "${existing.titulo}" já está no catálogo.`,
