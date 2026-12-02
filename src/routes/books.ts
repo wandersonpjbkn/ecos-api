@@ -18,10 +18,10 @@ import { Book } from '@/models/Book.js'
 import { Favorite } from '@/models/Favorite.js'
 import { ReadingStatus, type ReadingStatusValue } from '@/models/ReadingStatus.js'
 import type { AuthRequest } from '@/types/index.ts'
+import { findSameBook, identityAfterEdit, refuseSameBook } from '@/utils/bookDuplicate.js'
 import { isbnSourceOf, markBookEdit, PANEL_TRACKED, recordBookEdit } from '@/utils/bookEdit.js'
 import { applyBookPerson, creditablePeople } from '@/utils/bookPerson.js'
 import { searchCandidates } from '@/utils/enrichment.js'
-import { titleKey } from '@/utils/global.js'
 import { handleDataError } from '@/utils/httpErrors.js'
 import { publicBook } from '@/utils/publicBook.js'
 
@@ -165,19 +165,12 @@ router.post(
       const user = req.user!
       const payload = normalizeBookInput(req.body)
       payload.isbn_source = payload.isbn ? isbnSourceOf(payload) : undefined
-      const authorIds = (payload.authors as string[]).map((id) => new Types.ObjectId(id))
-      const sameAuthors = await Book.find({ authors: { $all: authorIds, $size: authorIds.length } })
-        .select('titulo')
-        .lean()
-      const key = titleKey(String(payload.titulo))
-      const existing = key
-        ? sameAuthors.find((candidate) => titleKey(candidate.titulo) === key)
-        : undefined
+      const existing = await findSameBook({
+        titulo: String(payload.titulo),
+        authors: payload.authors as string[],
+      })
       if (existing) {
-        res.status(409).json({
-          error: `O livro "${existing.titulo}" já está no catálogo.`,
-          book: { _id: String(existing._id), titulo: existing.titulo },
-        })
+        refuseSameBook(res, existing)
         return
       }
 
@@ -211,6 +204,12 @@ router.put(
 
       const payload = normalizeBookInput(req.body)
       const user = req.user!
+      const edited = identityAfterEdit(book, payload)
+      const existing = edited && (await findSameBook(edited, book._id))
+      if (existing) {
+        refuseSameBook(res, existing)
+        return
+      }
       await applyBookPerson(payload, user, book)
       const marks = recordBookEdit(book, payload, user._id, PANEL_TRACKED)
       Object.assign(book, payload)
@@ -243,6 +242,12 @@ router.patch(
 
       const user = req.user!
       const payload = normalizeBookInput(req.body)
+      const edited = identityAfterEdit(book, payload)
+      const existing = edited && (await findSameBook(edited, book._id))
+      if (existing) {
+        refuseSameBook(res, existing)
+        return
+      }
       await applyBookPerson(payload, user, book)
       const marks = recordBookEdit(book, payload, user._id, PANEL_TRACKED)
       Object.assign(book, payload)
