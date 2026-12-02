@@ -18,6 +18,7 @@ import { Book } from '@/models/Book.js'
 import { Favorite } from '@/models/Favorite.js'
 import { ReadingStatus, type ReadingStatusValue } from '@/models/ReadingStatus.js'
 import type { AuthRequest } from '@/types/index.ts'
+import { findSameBook, identityAfterEdit, refuseSameBook } from '@/utils/bookDuplicate.js'
 import { isbnSourceOf, markBookEdit, PANEL_TRACKED, recordBookEdit } from '@/utils/bookEdit.js'
 import { applyBookPerson, creditablePeople } from '@/utils/bookPerson.js'
 import { searchCandidates } from '@/utils/enrichment.js'
@@ -164,6 +165,15 @@ router.post(
       const user = req.user!
       const payload = normalizeBookInput(req.body)
       payload.isbn_source = payload.isbn ? isbnSourceOf(payload) : undefined
+      const existing = await findSameBook({
+        titulo: String(payload.titulo),
+        authors: payload.authors as string[],
+      })
+      if (existing) {
+        refuseSameBook(res, existing)
+        return
+      }
+
       await applyBookPerson(payload, user)
       const book = await Book.create({ ...payload, added_by: user._id, edit_history: [] })
 
@@ -194,6 +204,12 @@ router.put(
 
       const payload = normalizeBookInput(req.body)
       const user = req.user!
+      const edited = identityAfterEdit(book, payload)
+      const existing = edited && (await findSameBook(edited, book._id))
+      if (existing) {
+        refuseSameBook(res, existing)
+        return
+      }
       await applyBookPerson(payload, user, book)
       const marks = recordBookEdit(book, payload, user._id, PANEL_TRACKED)
       Object.assign(book, payload)
@@ -226,6 +242,12 @@ router.patch(
 
       const user = req.user!
       const payload = normalizeBookInput(req.body)
+      const edited = identityAfterEdit(book, payload)
+      const existing = edited && (await findSameBook(edited, book._id))
+      if (existing) {
+        refuseSameBook(res, existing)
+        return
+      }
       await applyBookPerson(payload, user, book)
       const marks = recordBookEdit(book, payload, user._id, PANEL_TRACKED)
       Object.assign(book, payload)

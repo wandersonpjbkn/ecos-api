@@ -20,6 +20,7 @@ import { User } from '@/models/User.js'
 import favoriteRoutes from '@/routes/favorites.js'
 import readingRoutes from '@/routes/reading.js'
 import type { AuthRequest } from '@/types/index.ts'
+import { findSameBook, identityAfterEdit, refuseSameBook } from '@/utils/bookDuplicate.js'
 import { applyOwnerFields, markBookEdit, OWNER_TRACKED, recordBookEdit } from '@/utils/bookEdit.js'
 import { claimMatch, freePlaceholderNames } from '@/utils/bookPerson.js'
 import { handleDataError } from '@/utils/httpErrors.js'
@@ -276,6 +277,13 @@ router.patch(
 
       if (!book.quem_user_id || book.quem_user_id.toString() !== req.user!._id.toString()) {
         res.status(403).json({ error: 'Você só pode corrigir os livros ligados ao seu nome.' })
+        return
+      }
+
+      const edited = identityAfterEdit(book, req.body)
+      const existing = edited && (await findSameBook(edited, book._id))
+      if (existing) {
+        refuseSameBook(res, existing)
         return
       }
 
