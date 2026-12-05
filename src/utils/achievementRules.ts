@@ -37,6 +37,33 @@ export interface ClaimFact {
   affected: number
 }
 
+export interface BookFact {
+  title: string
+  pages: number | null
+  year: number | null
+  authors: readonly string[]
+  category: string | null
+  midia: string | null
+  subgenres: readonly string[]
+  clubMonth: string | null
+  clubRating: number | null
+  featured: boolean
+  mentionedByMe: boolean
+}
+
+export interface ReadingMarkFact {
+  book: string
+  from: 'quero_ler' | 'lido' | null
+  to: 'quero_ler' | 'lido' | null
+  day: string
+}
+
+export interface ProfileFact {
+  nameChosen: boolean
+  groupName: boolean
+  formatsChosen: boolean
+}
+
 export interface AchievementState {
   now: Date
   userId: Types.ObjectId
@@ -53,6 +80,17 @@ export interface AchievementState {
   sharedAuthors: number
   readersOfMine: number
   readMentionedByOthers: number
+  books: ReadonlyMap<string, BookFact>
+  readNow: readonly string[]
+  wantNow: number
+  marks: readonly ReadingMarkFact[]
+  clubBooks: readonly string[]
+  favorites: number
+  favoritesMentionedByOthers: number
+  myMentionsFeatured: number
+  myMentionsInClub: number
+  echoedPairs: number
+  profile: ProfileFact
 }
 
 export interface RuleResult {
@@ -72,6 +110,12 @@ const BOOK_DAYS = ['04-23', '10-29']
 const CLUB_BIRTHDAY = '05-15'
 const SEASON_STARTS = ['03-20', '06-21', '09-22', '12-21']
 const DOORSTOPPER_PAGES = 500
+const BRICK_PAGES = 1000
+const PALINDROME_MIN_PAGES = 10
+const TOP_RATING = 5
+const LOW_RATING_BELOW = 2
+const SAME_WEEK_DAYS = 7
+const HALLOWEEN = '10-31'
 const SHORT_BREATH_PAGES = 200
 const CLASSIC_BEFORE = 1900
 
@@ -126,6 +170,82 @@ const claimedAnotherName = (claims: readonly ClaimFact[]): boolean =>
         ),
   )
 
+const readBooks = ({ books, readNow }: AchievementState): BookFact[] =>
+  readNow.flatMap((id) => books.get(id) ?? [])
+
+const readMarks = ({ marks }: AchievementState): ReadingMarkFact[] =>
+  marks.filter(({ to }) => to === 'lido')
+
+const listedIn = (list: readonly string[] | undefined, value: string | null): boolean =>
+  value !== null && (list ?? []).includes(value)
+
+const listedSubgenres = (
+  state: AchievementState,
+  achievement: AchievementDefinition,
+): RuleResult => ({
+  value: distinct(
+    readBooks(state).flatMap(({ subgenres }) =>
+      subgenres.filter((slug) => listedIn(achievement.content?.subgeneros, slug)),
+    ),
+  ),
+})
+
+const isPalindrome = (pages: number | null): boolean =>
+  pages !== null &&
+  pages >= PALINDROME_MIN_PAGES &&
+  String(pages) === [...String(pages)].reverse().join('')
+
+const centuryOf = (year: number): number => Math.floor((year - 1) / 100) + 1
+
+const firstLetter = (title: string): string | null => {
+  const first = title.normalize('NFD').replace(/\p{M}/gu, '').trim().charAt(0).toLowerCase()
+  return /^[a-z]$/.test(first) ? first : null
+}
+
+const yearsOfMarks = (
+  state: AchievementState,
+  pick: (mark: ReadingMarkFact, book: BookFact) => boolean,
+): RuleResult =>
+  repeated(
+    distinct(
+      readMarks(state).flatMap((mark) => {
+        const book = state.books.get(mark.book)
+        return book && pick(mark, book) ? [yearOf(mark.day)] : []
+      }),
+    ),
+  )
+
+const lastWantBefore = (marks: readonly ReadingMarkFact[], read: ReadingMarkFact): string | null =>
+  marks
+    .filter(({ book, to, day }) => book === read.book && to === 'quero_ler' && day <= read.day)
+    .map(({ day }) => day)
+    .pop() ?? null
+
+const readSoonAfterWanting = (marks: readonly ReadingMarkFact[]): boolean =>
+  marks.some((mark) => {
+    if (mark.to !== 'lido') return false
+    const wanted = lastWantBefore(marks, mark)
+    return wanted !== null && daysBetween(wanted, mark.day) <= SAME_WEEK_DAYS
+  })
+
+const putBackAfterReading = (marks: readonly ReadingMarkFact[]): boolean =>
+  marks.some(
+    (mark, index) =>
+      mark.to === 'quero_ler' &&
+      marks.slice(0, index).some(({ book, to }) => book === mark.book && to === 'lido'),
+  )
+
+const caughtUp = (state: AchievementState, achievement: AchievementDefinition): RuleResult => {
+  const read = new Set(state.readNow)
+  const total = state.clubBooks.length
+  if (total === 0 || !state.clubBooks.every((id) => read.has(id))) return { value: 0 }
+
+  const record = state.records.get(achievement.medals[0]?.key ?? '')
+  const before = Number(record?.progress[0] ?? 0)
+  const count = (record?.count ?? 0) + (total > before ? 1 : 0)
+  return { value: 1, count: Math.max(count, 1), progress: [String(total)] }
+}
+
 export const RULES: Readonly<Record<string, AchievementRule>> = {
   // ── Arrival ──
   first_visit: () => flag(true),
@@ -152,6 +272,9 @@ export const RULES: Readonly<Record<string, AchievementRule>> = {
     ),
   }),
   identity_crisis: ({ claims }) => flag(claimedAnotherName(claims)),
+  my_way: ({ profile }) => flag(profile.formatsChosen),
+  full_profile: ({ profile }) =>
+    flag(profile.nameChosen && profile.groupName && profile.formatsChosen),
 
   // ── Mentions ──
   first_echo: ({ mentions }) => ({ value: mentions.length }),
@@ -186,10 +309,104 @@ export const RULES: Readonly<Record<string, AchievementRule>> = {
   soulmates: ({ sharedAuthors }) => repeated(sharedAuthors),
   discoverer: ({ authorsCreated }) => ({ value: authorsCreated }),
 
+  // ── Club meeting ──
+  club_read: (state) => ({ value: readBooks(state).filter(({ clubMonth }) => clubMonth).length }),
+  club_caught_up: caughtUp,
+  featured_read: (state) => flag(readBooks(state).some(({ featured }) => featured)),
+
+  // ── Reading ──
+  want_to_read: ({ wantNow, marks }) =>
+    flag(wantNow > 0 || marks.some(({ to }) => to === 'quero_ler')),
+  read: ({ readNow }) => ({ value: readNow.length }),
+  reader: ({ readNow }) => ({ value: readNow.length }),
+  obvious: (state) => flag(readBooks(state).some(({ mentionedByMe }) => mentionedByMe)),
+  echoed: ({ echoedPairs }) => repeated(echoedPairs),
+
+  // ── Favorites ──
+  favorite: ({ favorites }) => ({ value: favorites }),
+  others_taste: ({ favoritesMentionedByOthers }) => ({ value: favoritesMentionedByOthers }),
+
+  // ── Book content ──
+  palindrome: (state) => flag(readBooks(state).some(({ pages }) => isPalindrome(pages))),
+  brick: (state) =>
+    flag(readBooks(state).some(({ pages }) => pages !== null && pages > BRICK_PAGES)),
+  fear_collector: listedSubgenres,
+  pantheon: listedSubgenres,
+  book_about_books: listedSubgenres,
+  world_tour: listedSubgenres,
+  bitten: listedSubgenres,
+  three_media: (state, { content }) => ({
+    value: distinct(
+      readBooks(state).flatMap(({ midia }) => (listedIn(content?.midias, midia) ? [midia!] : [])),
+    ),
+  }),
+  rhyme: (state, { content }) => ({
+    value: readBooks(state).filter(({ category }) => listedIn(content?.categorias, category))
+      .length,
+  }),
+  time_travel: (state) => ({
+    value: distinct(
+      readBooks(state).flatMap(({ year }) => (year === null ? [] : [String(centuryOf(year))])),
+    ),
+  }),
+  fresh: (state) => yearsOfMarks(state, ({ day }, { year }) => Number(yearOf(day)) === year),
+  house_author: (state) => ({
+    value: mostRepeated(readBooks(state).flatMap(({ authors }) => authors)),
+  }),
+  alphabet: (state) => ({
+    value: distinct(readBooks(state).flatMap(({ title }) => firstLetter(title) ?? [])),
+  }),
+
+  // ── Reading journey ──
+  tsundoku: ({ wantNow }) => ({ value: wantNow }),
+  list_done: (state) => ({
+    value: distinct(
+      readMarks(state)
+        .filter(({ from }) => from === 'quero_ler')
+        .map(({ book }) => book),
+    ),
+  }),
+  marathon: (state) => ({
+    value: mostRepeated(
+      [...new Set(readMarks(state).map(({ book, day }) => `${day}|${book}`))].map((entry) =>
+        entry.slice(0, entry.indexOf('|')),
+      ),
+    ),
+  }),
+  same_week: ({ marks }) => flag(readSoonAfterWanting(marks)),
+
+  // ── Curious behavior ──
+  reread: ({ marks }) => flag(putBackAfterReading(marks)),
+
+  // ── Club culture ──
+  sensation: ({ myMentionsFeatured }) => repeated(myMentionsFeatured),
+  meeting_pick: ({ myMentionsInClub }) => repeated(myMentionsInClub),
+  five_stars: (state) => flag(readBooks(state).some(({ clubRating }) => clubRating === TOP_RATING)),
+  contrarian: (state) =>
+    flag(
+      readBooks(state).some(
+        ({ clubRating }) => clubRating !== null && clubRating < LOW_RATING_BELOW,
+      ),
+    ),
+  right_month: (state) =>
+    repeated(
+      distinct(
+        readMarks(state)
+          .filter(({ book, day }) => state.books.get(book)?.clubMonth === day.slice(0, 7))
+          .map(({ book }) => book),
+      ),
+    ),
+
   // ── Calendar ──
   book_day: ({ visits }) => yearsOnDays(visits, BOOK_DAYS),
   friday13: ({ visits }) => flag(visits.some(({ day }) => isFriday13(day))),
   club_birthday: ({ visits }) => yearsOnDays(visits, [CLUB_BIRTHDAY]),
+  halloween: (state, { content }) =>
+    yearsOfMarks(
+      state,
+      ({ day }, { category }) =>
+        monthDay(day) === HALLOWEEN && listedIn(content?.categorias, category),
+    ),
 
   // ── Site and device ──
   early_bird: ({ visits }) => flag(visits.some(({ dawn }) => dawn)),

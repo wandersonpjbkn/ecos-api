@@ -9,8 +9,10 @@ import {
   RULES,
   type AchievementRecord,
   type AchievementState,
+  type BookFact,
   type ClaimFact,
   type MentionFact,
+  type ReadingMarkFact,
   type VisitFact,
 } from '@/utils/achievementRules.js'
 import { loadAchievementState } from '@/utils/achievementState.js'
@@ -48,6 +50,17 @@ const state = (overrides: Partial<AchievementState> = {}): AchievementState => (
   sharedAuthors: 0,
   readersOfMine: 0,
   readMentionedByOthers: 0,
+  books: new Map(),
+  readNow: [],
+  wantNow: 0,
+  marks: [],
+  clubBooks: [],
+  favorites: 0,
+  favoritesMentionedByOthers: 0,
+  myMentionsFeatured: 0,
+  myMentionsInClub: 0,
+  echoedPairs: 0,
+  profile: { nameChosen: false, groupName: false, formatsChosen: false },
   ...overrides,
 })
 
@@ -356,6 +369,21 @@ describe('identity rules read the claim history', () => {
   })
 })
 
+describe('site feature rules read the profile', () => {
+  const profile = { nameChosen: true, groupName: true, formatsChosen: true }
+
+  it('unlocks Do meu jeito once the formats are chosen', () => {
+    expect(valueOf('my_way', { profile }).value).toBe(1)
+    expect(valueOf('my_way', { profile: { ...profile, formatsChosen: false } }).value).toBe(0)
+  })
+
+  it('unlocks Ficha completa only with name, group name and formats', () => {
+    expect(valueOf('full_profile', { profile }).value).toBe(1)
+    for (const missing of ['nameChosen', 'groupName', 'formatsChosen'] as const)
+      expect(valueOf('full_profile', { profile: { ...profile, [missing]: false } }).value).toBe(0)
+  })
+})
+
 describe('curation rules read the edit history', () => {
   const edits = [
     { book: 'b1', field: 'cover_url', filledEmpty: true },
@@ -384,5 +412,244 @@ describe('between-people rules read what others did with the person', () => {
       expect.objectContaining({ value: 1, count: 3 }),
     )
     expect(valueOf('discoverer', { authorsCreated: 5 }).value).toBe(5)
+  })
+})
+
+const book = (extra: Partial<BookFact> = {}): BookFact => ({
+  title: 'Livro',
+  pages: 300,
+  year: 2000,
+  authors: ['author-a'],
+  category: 'fantasia',
+  midia: 'livro',
+  subgenres: [],
+  clubMonth: null,
+  clubRating: null,
+  featured: false,
+  mentionedByMe: false,
+  ...extra,
+})
+
+const library = (...facts: BookFact[]) => ({
+  books: new Map(facts.map((fact, index) => [`b${index}`, fact])),
+  readNow: facts.map((_, index) => `b${index}`),
+})
+
+const mark = (
+  bookId: string,
+  day: string,
+  to: ReadingMarkFact['to'] = 'lido',
+  from: ReadingMarkFact['from'] = null,
+): ReadingMarkFact => ({ book: bookId, from, to, day })
+
+describe('reading rules read the list and the marks', () => {
+  it('counts what is on the list and what was read', () => {
+    expect(valueOf('want_to_read', { wantNow: 1 }).value).toBe(1)
+    expect(valueOf('want_to_read', { marks: [mark('b0', '2026-12-01', 'quero_ler')] }).value).toBe(
+      1,
+    )
+    expect(valueOf('want_to_read').value).toBe(0)
+    expect(valueOf('reader', library(book(), book())).value).toBe(2)
+    expect(valueOf('obvious', library(book({ mentionedByMe: true }))).value).toBe(1)
+    expect(valueOf('obvious', library(book())).value).toBe(0)
+    expect(valueOf('echoed', { echoedPairs: 3 })).toEqual(
+      expect.objectContaining({ value: 1, count: 3 }),
+    )
+  })
+
+  it('counts favorites and favorites mentioned by others', () => {
+    expect(valueOf('favorite', { favorites: 2 }).value).toBe(2)
+    expect(valueOf('others_taste', { favoritesMentionedByOthers: 1 }).value).toBe(1)
+  })
+})
+
+describe('content rules count only what each achievement lists', () => {
+  it('reads palindromes and bricks at their edges', () => {
+    expect(valueOf('palindrome', library(book({ pages: 121 }))).value).toBe(1)
+    expect(valueOf('palindrome', library(book({ pages: 7 }))).value).toBe(0)
+    expect(valueOf('palindrome', library(book({ pages: 123 }))).value).toBe(0)
+    expect(valueOf('brick', library(book({ pages: 1001 }))).value).toBe(1)
+    expect(valueOf('brick', library(book({ pages: 1000 }))).value).toBe(0)
+  })
+
+  it('counts distinct listed subgenres, and nothing outside the list', () => {
+    const read = library(
+      book({ subgenres: ['horror', 'vampiros'] }),
+      book({ subgenres: ['horror-gotico', 'psicologico'] }),
+      book({ subgenres: ['sobrenatural'] }),
+    )
+
+    expect(valueOf('fear_collector', read).value).toBe(3)
+    expect(valueOf('bitten', read).value).toBe(1)
+    expect(
+      valueOf('pantheon', library(book({ subgenres: ['mitologia-grega', 'mitologia'] }))).value,
+    ).toBe(2)
+    expect(
+      valueOf('world_tour', library(book({ subgenres: ['literatura-brasileira'] }))).value,
+    ).toBe(1)
+    expect(valueOf('book_about_books', library(book({ subgenres: ['bibliofilia'] }))).value).toBe(1)
+  })
+
+  it('counts media and categories from their lists', () => {
+    const read = library(
+      book({ midia: 'livro', category: 'poesia' }),
+      book({ midia: 'manga', category: 'poesia' }),
+      book({ midia: 'manga', category: 'terror' }),
+    )
+
+    expect(valueOf('three_media', read).value).toBe(2)
+    expect(valueOf('rhyme', read).value).toBe(2)
+  })
+
+  it('counts centuries, authors and first letters', () => {
+    const read = library(
+      book({ year: 1899, title: 'Álbum', authors: ['a', 'b'] }),
+      book({ year: 1900, title: 'alma', authors: ['a'] }),
+      book({ year: 2001, title: '1984 Bis', authors: ['a'] }),
+      book({ year: null, title: 'Zebra', authors: ['b'] }),
+    )
+
+    expect(valueOf('time_travel', read).value).toBe(2)
+    expect(valueOf('house_author', read).value).toBe(3)
+    expect(valueOf('alphabet', read).value).toBe(2)
+  })
+})
+
+describe('dated rules read when each book was marked', () => {
+  it('counts a fresh read once per year it happened', () => {
+    const state = {
+      ...library(book({ year: 2025 }), book({ year: 2026 })),
+      marks: [mark('b0', '2025-03-01'), mark('b0', '2026-01-01'), mark('b1', '2026-02-01')],
+    }
+
+    expect(valueOf('fresh', state)).toEqual(expect.objectContaining({ value: 1, count: 2 }))
+  })
+
+  it('counts halloween only for listed categories on 31 October', () => {
+    const state = {
+      ...library(book({ category: 'terror' }), book({ category: 'poesia' })),
+      marks: [mark('b0', '2026-10-31'), mark('b1', '2025-10-31'), mark('b0', '2026-10-30')],
+    }
+
+    expect(valueOf('halloween', state)).toEqual(expect.objectContaining({ value: 1, count: 1 }))
+  })
+
+  it('reads the journey from the list to read', () => {
+    const marks = [
+      mark('b0', '2026-11-01', 'quero_ler'),
+      mark('b0', '2026-11-08', 'lido', 'quero_ler'),
+      mark('b1', '2026-11-01', 'quero_ler'),
+      mark('b1', '2026-11-09', 'lido', 'quero_ler'),
+      mark('b2', '2026-11-09'),
+      mark('b3', '2026-11-09'),
+    ]
+
+    expect(valueOf('tsundoku', { wantNow: 20 }).value).toBe(20)
+    expect(valueOf('list_done', { marks }).value).toBe(2)
+    expect(valueOf('marathon', { marks }).value).toBe(3)
+    expect(valueOf('same_week', { marks }).value).toBe(1)
+  })
+
+  it('finds a book put back on the list after being read', () => {
+    expect(
+      valueOf('reread', {
+        marks: [
+          mark('b0', '2026-11-01'),
+          mark('b0', '2026-11-05', null, 'lido'),
+          mark('b0', '2026-11-06', 'quero_ler'),
+        ],
+      }).value,
+    ).toBe(1)
+    expect(valueOf('reread', { marks: [mark('b0', '2026-11-01', 'quero_ler')] }).value).toBe(0)
+  })
+})
+
+describe('club rules read the meetings and the highlights', () => {
+  const club = (month: string, rating: number | null = null) =>
+    book({ clubMonth: month, clubRating: rating })
+
+  it('counts meeting reads, highlights and the club ratings', () => {
+    const read = library(club('2026-10', 5), club('2026-11', 1.5), book({ featured: true }))
+
+    expect(valueOf('club_read', read).value).toBe(2)
+    expect(valueOf('featured_read', read).value).toBe(1)
+    expect(valueOf('five_stars', read).value).toBe(1)
+    expect(valueOf('contrarian', read).value).toBe(1)
+    expect(valueOf('contrarian', library(club('2026-10', 2))).value).toBe(0)
+  })
+
+  it('counts the meeting read in its own month', () => {
+    const state = {
+      ...library(club('2026-10'), club('2026-11')),
+      marks: [mark('b0', '2026-10-20'), mark('b1', '2026-12-02')],
+    }
+
+    expect(valueOf('right_month', state)).toEqual(expect.objectContaining({ value: 1, count: 1 }))
+  })
+
+  it('counts the person’s mentions that the club picked', () => {
+    expect(valueOf('sensation', { myMentionsFeatured: 2 })).toEqual(
+      expect.objectContaining({ value: 1, count: 2 }),
+    )
+    expect(valueOf('meeting_pick', { myMentionsInClub: 1 })).toEqual(
+      expect.objectContaining({ value: 1, count: 1 }),
+    )
+  })
+
+  it('catches up with the club again only when a new meeting read appears', () => {
+    const read = { ...library(club('2026-10'), club('2026-11')), clubBooks: ['b0', 'b1'] }
+    const earned = (progress: string[]) => new Map([['club_caught_up_gold', unlocked(1, progress)]])
+
+    expect(valueOf('club_caught_up', read)).toEqual({ value: 1, count: 1, progress: ['2'] })
+    expect(valueOf('club_caught_up', { ...read, records: earned(['2']) })).toEqual({
+      value: 1,
+      count: 1,
+      progress: ['2'],
+    })
+    expect(valueOf('club_caught_up', { ...read, records: earned(['1']) })).toEqual({
+      value: 1,
+      count: 2,
+      progress: ['2'],
+    })
+    expect(valueOf('club_caught_up', { ...read, clubBooks: ['b0', 'b1', 'b9'] }).value).toBe(0)
+    expect(valueOf('club_caught_up', { clubBooks: [] }).value).toBe(0)
+  })
+
+  it('saves the new progress when a repeatable comes back', () => {
+    const plans = planUnlocks(
+      state({
+        ...library(club('2026-10'), club('2026-11')),
+        clubBooks: ['b0', 'b1'],
+        records: new Map([['club_caught_up_gold', unlocked(1, ['1'])]]),
+      }),
+      { club_caught_up: RULES.club_caught_up! },
+    )
+
+    expect(plans).toEqual([expect.objectContaining({ count: 2, progress: ['2'], repeat: true })])
+  })
+})
+
+describe('evaluateAchievements saves a repeat with its progress', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('writes the new count and progress and shows the alert again', async () => {
+    const club = (month: string) => book({ clubMonth: month })
+    vi.mocked(loadAchievementState).mockResolvedValue(
+      state({
+        ...library(club('2026-10'), club('2026-11')),
+        clubBooks: ['b0', 'b1'],
+        records: new Map([['club_caught_up_gold', unlocked(1, ['1'])]]),
+      }),
+    )
+    const write = vi
+      .spyOn(UserAchievement, 'updateOne')
+      .mockResolvedValue({ modifiedCount: 1, upsertedCount: 1 } as never)
+
+    await evaluateAchievements(me, new Date('2026-12-04T15:00:00-03:00'))
+
+    expect(write).toHaveBeenCalledWith(
+      { user_id: me, key: 'club_caught_up_gold' },
+      { $set: { count: 2, seen_at: null, progress: ['2'] } },
+    )
   })
 })

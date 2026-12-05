@@ -28,7 +28,8 @@ export const planUnlocks = (
       if (result.value < medal.threshold) return []
       const record = state.records.get(medal.key)
       if (!record?.unlocked_at) return [{ medal, count, progress: result.progress, repeat: false }]
-      if (achievement.repeatable && count > record.count) return [{ medal, count, repeat: true }]
+      if (achievement.repeatable && count > record.count)
+        return [{ medal, count, progress: result.progress, repeat: true }]
       return []
     })
   })
@@ -44,7 +45,13 @@ const save = async (
   if (plan.repeat) {
     const result = await UserAchievement.updateOne(
       { user_id: userId, key },
-      { $set: { count: plan.count, seen_at: null } },
+      {
+        $set: {
+          count: plan.count,
+          seen_at: null,
+          ...(plan.progress && { progress: plan.progress }),
+        },
+      },
     )
     return result.modifiedCount === 1
   }
