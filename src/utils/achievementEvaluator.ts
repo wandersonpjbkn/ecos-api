@@ -118,20 +118,32 @@ const saveOnce = async (...args: Parameters<typeof save>): Promise<boolean> => {
   }
 }
 
-export const evaluateAchievements = async (
+export interface Evaluation {
+  earned: UnlockPlan[]
+  state: AchievementState
+}
+
+export const runEvaluation = async (
   userId: Types.ObjectId,
   now: Date,
   readAgain = true,
-): Promise<UnlockPlan[]> => {
+): Promise<Evaluation | null> => {
   const state = await loadAchievementState(userId, now)
-  if (!state) return []
+  if (!state) return null
 
   const earned: UnlockPlan[] = []
   for (const plan of planAll(state, RULES, META_RULES))
     if (await saveOnce(userId, now, plan, state.records.has(plan.medal.key))) earned.push(plan)
 
-  if (readAgain && state.clubStart === null && earned.length > 0)
-    earned.push(...(await evaluateAchievements(userId, now, false)))
+  if (readAgain && state.clubStart === null && earned.length > 0) {
+    const again = await runEvaluation(userId, now, false)
+    if (again) return { earned: [...earned, ...again.earned], state: again.state }
+  }
 
-  return earned
+  return { earned, state: withPlans(state, earned) }
 }
+
+export const evaluateAchievements = async (
+  userId: Types.ObjectId,
+  now: Date,
+): Promise<UnlockPlan[]> => (await runEvaluation(userId, now))?.earned ?? []

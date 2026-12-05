@@ -18,6 +18,7 @@ import { Permission } from '@/models/Permission.js'
 import { ReadingEvent } from '@/models/ReadingEvent.js'
 import { ReadingStatus } from '@/models/ReadingStatus.js'
 import { User } from '@/models/User.js'
+import achievementRoutes from '@/routes/achievements.js'
 import favoriteRoutes from '@/routes/favorites.js'
 import readingRoutes from '@/routes/reading.js'
 import type { AuthRequest } from '@/types/index.ts'
@@ -47,6 +48,7 @@ const router = Router()
 router.use(authenticate)
 router.use('/me/reading', readingRoutes)
 router.use('/me/favorites', favoriteRoutes)
+router.use('/me/achievements', achievementRoutes)
 
 // ── GET /users ────────────────────────────────────────────────────
 router.get('/', authorize('users', 'read'), async (_req, res: Response) => {

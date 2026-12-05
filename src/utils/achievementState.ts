@@ -106,7 +106,7 @@ const loadOwnFacts = (userId: Types.ObjectId) =>
       .select('day night dawn days_since_previous -_id')
       .lean<VisitFact[]>(),
     UserAchievement.find({ user_id: userId })
-      .select('key unlocked_at count progress -_id')
+      .select('key unlocked_at count progress seen_at -_id')
       .lean<StoredRecord[]>(),
     UserAchievement.findOne({ unlocked_at: { $ne: null } })
       .sort({ unlocked_at: 1, _id: 1 })
