@@ -18,6 +18,8 @@ import { Permission } from '@/models/Permission.js'
 import { ReadingEvent } from '@/models/ReadingEvent.js'
 import { ReadingStatus } from '@/models/ReadingStatus.js'
 import { User } from '@/models/User.js'
+import { UserAchievement } from '@/models/UserAchievement.js'
+import { UserVisit } from '@/models/UserVisit.js'
 import achievementRoutes from '@/routes/achievements.js'
 import favoriteRoutes from '@/routes/favorites.js'
 import readingRoutes from '@/routes/reading.js'
@@ -424,6 +426,8 @@ router.delete(
       await ReadingStatus.deleteMany({ user_id: user._id })
       await Favorite.deleteMany({ user_id: user._id })
       await ReadingEvent.deleteMany({ user_id: user._id })
+      await UserAchievement.deleteMany({ user_id: user._id })
+      await UserVisit.deleteMany({ user_id: user._id })
 
       console.log(
         `[DELETE /users/:id] ${user.email} removido por ${req.user!.email}; ${released.modifiedCount} livro(s) com o nome`,
