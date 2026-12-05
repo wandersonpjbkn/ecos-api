@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Book } from '@/models/Book.js'
 import { Favorite } from '@/models/Favorite.js'
 import { Permission } from '@/models/Permission.js'
+import { ReadingEvent } from '@/models/ReadingEvent.js'
 import { ReadingStatus } from '@/models/ReadingStatus.js'
 import { User } from '@/models/User.js'
 import bookRoutes from '@/routes/books.js'
@@ -128,6 +129,7 @@ describe('favorites leave with what they point to', () => {
       titulo: 'Berserk',
     } as never)
     vi.spyOn(ReadingStatus, 'deleteMany').mockResolvedValue({ deletedCount: 0 } as never)
+    vi.spyOn(ReadingEvent, 'deleteMany').mockResolvedValue({ deletedCount: 0 } as never)
     const favorites = vi
       .spyOn(Favorite, 'deleteMany')
       .mockResolvedValue({ deletedCount: 1 } as never)
@@ -148,6 +150,7 @@ describe('favorites leave with what they point to', () => {
     } as never)
     vi.spyOn(Book, 'updateMany').mockResolvedValue({ modifiedCount: 0 } as never)
     vi.spyOn(ReadingStatus, 'deleteMany').mockResolvedValue({ deletedCount: 0 } as never)
+    vi.spyOn(ReadingEvent, 'deleteMany').mockResolvedValue({ deletedCount: 0 } as never)
     const favorites = vi
       .spyOn(Favorite, 'deleteMany')
       .mockResolvedValue({ deletedCount: 1 } as never)

@@ -15,6 +15,7 @@ import { ClaimHistory } from '@/models/ClaimHistory.js'
 import { Favorite } from '@/models/Favorite.js'
 import { Midia } from '@/models/Midia.js'
 import { Permission } from '@/models/Permission.js'
+import { ReadingEvent } from '@/models/ReadingEvent.js'
 import { ReadingStatus } from '@/models/ReadingStatus.js'
 import { User } from '@/models/User.js'
 import favoriteRoutes from '@/routes/favorites.js'
@@ -421,6 +422,7 @@ router.delete(
       await user.deleteOne()
       await ReadingStatus.deleteMany({ user_id: user._id })
       await Favorite.deleteMany({ user_id: user._id })
+      await ReadingEvent.deleteMany({ user_id: user._id })
 
       console.log(
         `[DELETE /users/:id] ${user.email} removido por ${req.user!.email}; ${released.modifiedCount} livro(s) com o nome`,

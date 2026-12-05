@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeOrphanMarks } from '@/migrations/orphan-readings.js'
 import { Book } from '@/models/Book.js'
 import { Favorite } from '@/models/Favorite.js'
+import { ReadingEvent } from '@/models/ReadingEvent.js'
 import { ReadingStatus } from '@/models/ReadingStatus.js'
 import { User } from '@/models/User.js'
 import userRoutes from '@/routes/users.js'
@@ -59,6 +60,7 @@ describe('DELETE /users/:id', () => {
     const readings = vi
       .spyOn(ReadingStatus, 'deleteMany')
       .mockResolvedValue({ deletedCount: 2 } as never)
+    vi.spyOn(ReadingEvent, 'deleteMany').mockResolvedValue({ deletedCount: 0 } as never)
 
     const res = await request(buildApp()).delete(`/users/${memberId}`)
 
