@@ -29,5 +29,6 @@ const UserAchievementSchema = new Schema<IUserAchievement>(
 )
 
 UserAchievementSchema.index({ user_id: 1, key: 1 }, { unique: true })
+UserAchievementSchema.index({ unlocked_at: 1, _id: 1 })
 
 export const UserAchievement = model<IUserAchievement>('UserAchievement', UserAchievementSchema)

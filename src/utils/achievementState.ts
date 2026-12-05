@@ -109,8 +109,8 @@ const loadOwnFacts = (userId: Types.ObjectId) =>
       .select('key unlocked_at count progress -_id')
       .lean<StoredRecord[]>(),
     UserAchievement.findOne({ unlocked_at: { $ne: null } })
-      .sort({ unlocked_at: 1 })
-      .select('unlocked_at -_id')
+      .sort({ unlocked_at: 1, _id: 1 })
+      .select('unlocked_at user_id -_id')
       .lean(),
     Book.find({ quem_user_id: userId })
       .select('categoria authors porque page_count published_year featured clubReading quem_nome')
@@ -303,6 +303,7 @@ export const loadAchievementState = async (
     visits,
     records: new Map(records.map(({ key, ...record }) => [key, record])),
     clubStart: first?.unlocked_at ?? null,
+    clubFirstUser: first ? String(first.user_id) : null,
     mentions: mentioned.map(toMention),
     addedForOthers,
     edits: toEdits(edited, userId),

@@ -2,10 +2,11 @@ import { MongoServerError } from 'mongodb'
 import { Types } from 'mongoose'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ACHIEVEMENTS } from '@/constants/achievements.js'
+import { ACHIEVEMENTS, MEDALS } from '@/constants/achievements.js'
 import { UserAchievement } from '@/models/UserAchievement.js'
-import { evaluateAchievements, planUnlocks } from '@/utils/achievementEvaluator.js'
+import { evaluateAchievements, planAll, planUnlocks } from '@/utils/achievementEvaluator.js'
 import {
+  META_RULES,
   RULES,
   type AchievementRecord,
   type AchievementState,
@@ -41,6 +42,7 @@ const state = (overrides: Partial<AchievementState> = {}): AchievementState => (
   visits: [visit('2026-12-04')],
   records: new Map(),
   clubStart: new Date('2026-12-04T10:00:00-03:00'),
+  clubFirstUser: null,
   mentions: [],
   addedForOthers: 0,
   edits: [],
@@ -651,5 +653,101 @@ describe('evaluateAchievements saves a repeat with its progress', () => {
       { user_id: me, key: 'club_caught_up_gold' },
       { $set: { count: 2, seen_at: null, progress: ['2'] } },
     )
+  })
+})
+
+describe('meta rules read the medals the person holds', () => {
+  const holding = (keys: string[]) => new Map(keys.map((key) => [key, unlocked()]))
+  const metaValue = (key: string, overrides: Partial<AchievementState> = {}) =>
+    META_RULES[key]!(
+      state(overrides),
+      ACHIEVEMENTS.find((achievement) => achievement.key === key)!,
+    )
+  const medalsOfFamily = (family: string) =>
+    ACHIEVEMENTS.filter((achievement) => achievement.family === family).flatMap(({ medals }) =>
+      medals.map(({ key }) => key),
+    )
+
+  it('runs after the other rules and counts what this evaluation unlocked', () => {
+    const plans = planAll(state({ visits: days(1) }), RULES, META_RULES)
+
+    expect(medalsOf(plans)).toEqual(
+      expect.arrayContaining(['first_visit_copper', 'first_achievement_copper']),
+    )
+  })
+
+  it('does not unlock the first achievement for someone with no medal', () => {
+    expect(metaValue('first_achievement').value).toBe(0)
+  })
+
+  it('counts the hidden achievements discovered', () => {
+    const hidden = ACHIEVEMENTS.filter(({ hidden }) => hidden).map(({ medals }) => medals[0]!.key)
+
+    expect(metaValue('detective', { records: holding(hidden.slice(0, 5)) }).value).toBe(5)
+    expect(metaValue('detective', { records: holding(['regular_copper']) }).value).toBe(0)
+  })
+
+  it('collects a quarter at 28 medals and half at 56', () => {
+    const keys = MEDALS.map(({ key }) => key)
+
+    expect(metaValue('collector', { records: holding(keys.slice(0, 28)) }).value).toBe(25)
+    expect(metaValue('collector', { records: holding(keys.slice(0, 27)) }).value).toBeLessThan(25)
+    expect(metaValue('collector', { records: holding(keys.slice(0, 56)) }).value).toBe(50)
+  })
+
+  it('completes a family without its impossible medals, once per family', () => {
+    const arrival = ACHIEVEMENTS.find(({ key }) => key === 'jurassic')!.family
+    const without = medalsOfFamily(arrival).filter((key) => !key.startsWith('jurassic_'))
+    const meta = medalsOfFamily('meta').filter(
+      (key) => !key.startsWith('family_complete_') && !key.startsWith('pioneer_'),
+    )
+
+    expect(metaValue('family_complete', { records: holding(without) })).toEqual({
+      value: 1,
+      count: 1,
+    })
+    expect(metaValue('family_complete', { records: holding([...without, ...meta]) }).count).toBe(2)
+    expect(metaValue('family_complete', { records: holding(without.slice(1)) }).value).toBe(0)
+  })
+
+  it('makes club first whoever holds the first medal of the club', () => {
+    expect(valueOf('club_first', { clubFirstUser: String(me) }).value).toBe(1)
+    expect(valueOf('club_first', { clubFirstUser: String(new Types.ObjectId()) }).value).toBe(0)
+    expect(valueOf('club_first').value).toBe(0)
+  })
+})
+
+describe('evaluateAchievements decides the club first from the saved medals', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.mocked(loadAchievementState).mockReset()
+  })
+
+  it('reads again once when this evaluation saved the first medal of the club', async () => {
+    vi.mocked(loadAchievementState)
+      .mockResolvedValueOnce(state({ clubStart: null }))
+      .mockResolvedValueOnce(
+        state({
+          clubFirstUser: String(me),
+          records: new Map([['first_visit_copper', unlocked()]]),
+        }),
+      )
+    vi.spyOn(UserAchievement, 'updateOne').mockResolvedValue({ upsertedCount: 1 } as never)
+
+    const earned = await evaluateAchievements(me, new Date('2026-12-04T15:00:00-03:00'))
+
+    expect(loadAchievementState).toHaveBeenCalledTimes(2)
+    expect(earned.map(({ medal }) => medal.key)).toEqual(
+      expect.arrayContaining(['first_visit_copper', 'club_first_silver']),
+    )
+  })
+
+  it('reads once when the club already had a medal', async () => {
+    vi.mocked(loadAchievementState).mockResolvedValue(state())
+    vi.spyOn(UserAchievement, 'updateOne').mockResolvedValue({ upsertedCount: 1 } as never)
+
+    await evaluateAchievements(me, new Date('2026-12-04T15:00:00-03:00'))
+
+    expect(loadAchievementState).toHaveBeenCalledTimes(1)
   })
 })

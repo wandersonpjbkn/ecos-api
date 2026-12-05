@@ -316,6 +316,31 @@ describe('loadAchievementState reads only what is about the person', () => {
     expect(state?.profile).toEqual({ nameChosen: false, groupName: false, formatsChosen: true })
   })
 
+  it('names who holds the first medal of the club, oldest first and then by id', async () => {
+    const sort = vi.fn()
+    const chain: Record<string, unknown> = {
+      select: () => chain,
+      sort: (order: unknown) => {
+        sort(order)
+        return chain
+      },
+      lean: () => Promise.resolve({ unlocked_at: new Date('2026-12-01'), user_id: other }),
+    }
+    vi.spyOn(UserAchievement, 'findOne').mockReturnValue(chain as never)
+
+    const state = await loadAchievementState(me, now)
+
+    expect(state?.clubFirstUser).toBe(String(other))
+    expect(state?.clubStart).toEqual(new Date('2026-12-01'))
+    expect(sort).toHaveBeenCalledWith({ unlocked_at: 1, _id: 1 })
+  })
+
+  it('names nobody while the club has no medal', async () => {
+    const state = await loadAchievementState(me, now)
+
+    expect(state?.clubFirstUser).toBeNull()
+  })
+
   it('returns nothing for a person who no longer exists', async () => {
     vi.spyOn(User, 'findById').mockReturnValue(query(null))
 

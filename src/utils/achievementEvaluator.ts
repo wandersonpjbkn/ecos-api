@@ -1,9 +1,14 @@
 import { MongoServerError } from 'mongodb'
 import type { Types } from 'mongoose'
 
-import { ACHIEVEMENTS, type Medal } from '@/constants/achievements.js'
+import { ACHIEVEMENTS, MEDALS, type Medal } from '@/constants/achievements.js'
 import { UserAchievement } from '@/models/UserAchievement.js'
-import { RULES, type AchievementRule, type AchievementState } from '@/utils/achievementRules.js'
+import {
+  META_RULES,
+  RULES,
+  type AchievementRule,
+  type AchievementState,
+} from '@/utils/achievementRules.js'
 import { loadAchievementState } from '@/utils/achievementState.js'
 
 export interface UnlockPlan {
@@ -33,6 +38,31 @@ export const planUnlocks = (
       return []
     })
   })
+
+const withPlans = (state: AchievementState, plans: readonly UnlockPlan[]): AchievementState => {
+  const records = new Map(state.records)
+  for (const { medal, count, progress } of plans)
+    records.set(medal.key, {
+      unlocked_at: records.get(medal.key)?.unlocked_at ?? state.now,
+      count,
+      progress: progress ?? records.get(medal.key)?.progress ?? [],
+    })
+  return { ...state, records }
+}
+
+export const planAll = (
+  state: AchievementState,
+  rules: Readonly<Record<string, AchievementRule>>,
+  metaRules: Readonly<Record<string, AchievementRule>>,
+): UnlockPlan[] => {
+  const plans = planUnlocks(state, rules)
+  for (let round = 0; round < MEDALS.length; round++) {
+    const next = planUnlocks(withPlans(state, plans), metaRules)
+    if (next.length === 0) break
+    plans.push(...next)
+  }
+  return plans
+}
 
 const save = async (
   userId: Types.ObjectId,
@@ -91,13 +121,17 @@ const saveOnce = async (...args: Parameters<typeof save>): Promise<boolean> => {
 export const evaluateAchievements = async (
   userId: Types.ObjectId,
   now: Date,
+  readAgain = true,
 ): Promise<UnlockPlan[]> => {
   const state = await loadAchievementState(userId, now)
   if (!state) return []
 
   const earned: UnlockPlan[] = []
-  for (const plan of planUnlocks(state, RULES))
+  for (const plan of planAll(state, RULES, META_RULES))
     if (await saveOnce(userId, now, plan, state.records.has(plan.medal.key))) earned.push(plan)
+
+  if (readAgain && state.clubStart === null && earned.length > 0)
+    earned.push(...(await evaluateAchievements(userId, now, false)))
 
   return earned
 }

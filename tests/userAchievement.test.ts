@@ -32,6 +32,14 @@ describe('UserAchievement keeps one record per person and achievement', () => {
     expect(fractional.validateSync()?.errors.count).toBeDefined()
   })
 
+  it('indexes the unlock date to find the first medal of the club', () => {
+    const byDate = UserAchievement.schema
+      .indexes()
+      .find(([fields]) => JSON.stringify(fields) === JSON.stringify({ unlocked_at: 1, _id: 1 }))
+
+    expect(byDate).toBeDefined()
+  })
+
   it('allows a single record for each person and key', () => {
     const unique = UserAchievement.schema
       .indexes()

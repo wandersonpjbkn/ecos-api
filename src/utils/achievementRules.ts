@@ -1,6 +1,6 @@
 import type { Types } from 'mongoose'
 
-import type { AchievementDefinition } from '@/constants/achievements.js'
+import { ACHIEVEMENTS, MEDALS, type AchievementDefinition } from '@/constants/achievements.js'
 import { clubClock, daysBetween } from '@/utils/visit.js'
 
 export interface VisitFact {
@@ -71,6 +71,7 @@ export interface AchievementState {
   visits: readonly VisitFact[]
   records: ReadonlyMap<string, AchievementRecord>
   clubStart: Date | null
+  clubFirstUser: string | null
   mentions: readonly MentionFact[]
   addedForOthers: number
   edits: readonly EditFact[]
@@ -412,6 +413,8 @@ export const RULES: Readonly<Record<string, AchievementRule>> = {
   early_bird: ({ visits }) => flag(visits.some(({ dawn }) => dawn)),
   four_seasons: ({ visits }) => ({ value: new Set(visits.map(({ day }) => seasonOf(day))).size }),
 
+  club_first: ({ clubFirstUser, userId }) => flag(clubFirstUser === String(userId)),
+
   // ── Meta ──
   pioneer: ({ clubStart, now, visits }) => {
     const start = clubClock(clubStart ?? now).day
@@ -422,4 +425,34 @@ export const RULES: Readonly<Record<string, AchievementRule>> = {
       }),
     )
   },
+}
+
+const OUTSIDE_FAMILY_COUNT = new Set(['family_complete', 'jurassic', 'pioneer'])
+
+const holds = (records: AchievementState['records'], key: string): boolean =>
+  Boolean(records.get(key)?.unlocked_at)
+
+const completeFamilies = (records: AchievementState['records']): number => {
+  const families = new Map<string, boolean>()
+  for (const { key, family, medals } of ACHIEVEMENTS) {
+    if (OUTSIDE_FAMILY_COUNT.has(key)) continue
+    const held = medals.every((medal) => holds(records, medal.key))
+    families.set(family, (families.get(family) ?? true) && held)
+  }
+  return [...families.values()].filter(Boolean).length
+}
+
+export const META_RULES: Readonly<Record<string, AchievementRule>> = {
+  first_achievement: ({ records }) => flag(MEDALS.some(({ key }) => holds(records, key))),
+  detective: ({ records }) => ({
+    value: ACHIEVEMENTS.filter(
+      ({ hidden, medals }) => hidden && medals.some(({ key }) => holds(records, key)),
+    ).length,
+  }),
+  collector: ({ records }) => ({
+    value: Math.floor(
+      (100 * MEDALS.filter(({ key }) => holds(records, key)).length) / MEDALS.length,
+    ),
+  }),
+  family_complete: ({ records }) => repeated(completeFamilies(records)),
 }
