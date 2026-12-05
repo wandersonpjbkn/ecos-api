@@ -76,7 +76,27 @@ describe('GET /users/me/achievements', () => {
       unlocked_at: now.toISOString(),
       count: 1,
       seen: false,
+      announced: false,
     })
+  })
+
+  it('tells whether an earned medal was already announced', async () => {
+    vi.mocked(loadAchievementState).mockResolvedValue(
+      state({
+        records: new Map([
+          ['first_visit_copper', { ...unlocked(), announced_at: new Date('2026-12-02') }],
+          ['first_achievement_copper', unlocked()],
+        ]),
+      }),
+    )
+    vi.spyOn(UserAchievement, 'updateOne').mockResolvedValue({ upsertedCount: 0 } as never)
+
+    const res = await request(buildApp()).get('/users/me/achievements')
+    const announcedOf = (key: string) =>
+      res.body.earned.find((medal: { key: string }) => medal.key === key)?.announced
+
+    expect(announcedOf('first_visit_copper')).toBe(true)
+    expect(announcedOf('first_achievement_copper')).toBe(false)
   })
 
   it('tells whether an earned medal was already seen', async () => {
@@ -235,7 +255,7 @@ describe('POST /users/me/achievements/:key', () => {
     expect(res.status).toBe(200)
     expect(write).toHaveBeenCalledWith(
       { user_id: me, key: 'lost_page_copper', unlocked_at: null },
-      { $set: { unlocked_at: now, count: 1, progress: [], seen_at: null } },
+      { $set: { unlocked_at: now, count: 1, progress: [], seen_at: null, announced_at: null } },
       { upsert: true },
     )
     expect(res.body.earned.map(({ key }: { key: string }) => key)).toEqual(
@@ -285,12 +305,15 @@ describe('POST /users/me/achievements/:key', () => {
 
     expect(progress).toHaveBeenCalledWith(
       { user_id: me, key: 'where_to_find_copper', unlocked_at: null },
-      { $addToSet: { progress: String(bookId) }, $setOnInsert: { count: 0, seen_at: null } },
+      {
+        $addToSet: { progress: String(bookId) },
+        $setOnInsert: { count: 0, seen_at: null, announced_at: null },
+      },
       { upsert: true, new: true },
     )
     expect(unlock).toHaveBeenCalledWith(
       { user_id: me, key: 'where_to_find_copper', unlocked_at: null },
-      { $set: { unlocked_at: now, count: 1, seen_at: null } },
+      { $set: { unlocked_at: now, count: 1, seen_at: null, announced_at: null } },
     )
     expect(res.body.earned.map(({ key }: { key: string }) => key)).toContain('where_to_find_copper')
   })
@@ -344,7 +367,7 @@ describe('POST /users/me/achievements/:key', () => {
     )
     expect(repeat).toHaveBeenCalledWith(
       { user_id: me, key: 'your_echo_copper', count: 1 },
-      { $set: { count: 2, seen_at: null } },
+      { $set: { count: 2, seen_at: null, announced_at: null } },
     )
     expect(res.body.earned.map(({ key }: { key: string }) => key)).toContain('your_echo_copper')
   })
@@ -370,7 +393,13 @@ describe('PATCH /users/me/achievements/seen', () => {
 
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ seen: 2 })
-    expect(write).toHaveBeenCalledWith(
+    expect(write).toHaveBeenNthCalledWith(
+      1,
+      { user_id: me, key: { $in: keys }, unlocked_at: { $ne: null }, announced_at: null },
+      { $set: { announced_at: now } },
+    )
+    expect(write).toHaveBeenNthCalledWith(
+      2,
       { user_id: me, key: { $in: keys }, unlocked_at: { $ne: null }, seen_at: null },
       { $set: { seen_at: now } },
     )
@@ -381,6 +410,43 @@ describe('PATCH /users/me/achievements/seen', () => {
 
     for (const keys of [undefined, 'first_visit_copper', ['nothing_here'], [1], []]) {
       const res = await request(buildApp()).patch('/users/me/achievements/seen').send({ keys })
+      expect(res.status).toBe(400)
+    }
+    expect(write).not.toHaveBeenCalled()
+  })
+})
+
+describe('PATCH /users/me/achievements/announced', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(now)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('marks as announced only earned medals not announced yet', async () => {
+    const write = vi
+      .spyOn(UserAchievement, 'updateMany')
+      .mockResolvedValue({ modifiedCount: 2 } as never)
+    const keys = [MEDALS[0]!.key, MEDALS[1]!.key]
+
+    const res = await request(buildApp()).patch('/users/me/achievements/announced').send({ keys })
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ announced: 2 })
+    expect(write).toHaveBeenCalledWith(
+      { user_id: me, key: { $in: keys }, unlocked_at: { $ne: null }, announced_at: null },
+      { $set: { announced_at: now } },
+    )
+  })
+
+  it('refuses keys that are not medals', async () => {
+    const write = vi.spyOn(UserAchievement, 'updateMany')
+
+    for (const keys of [undefined, 'first_visit_copper', ['nothing_here'], [1], []]) {
+      const res = await request(buildApp()).patch('/users/me/achievements/announced').send({ keys })
       expect(res.status).toBe(400)
     }
     expect(write).not.toHaveBeenCalled()

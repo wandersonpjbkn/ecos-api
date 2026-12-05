@@ -79,6 +79,7 @@ const save = async (
         $set: {
           count: plan.count,
           seen_at: null,
+          announced_at: null,
           ...(plan.progress && { progress: plan.progress }),
         },
       },
@@ -91,6 +92,7 @@ const save = async (
     count: plan.count,
     progress: plan.progress ?? [],
     seen_at: null,
+    announced_at: null,
   }
 
   if (existing) {

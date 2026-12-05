@@ -14,6 +14,19 @@ import { handleDataError } from '@/utils/httpErrors.js'
 
 const MEDAL_KEYS = new Set(MEDALS.map(({ key }) => key))
 
+const medalKeysOf = (body: unknown): string[] | null => {
+  const keys: unknown = (body as { keys?: unknown } | undefined)?.keys
+  if (
+    !Array.isArray(keys) ||
+    keys.length === 0 ||
+    keys.length > MEDAL_KEYS.size ||
+    keys.some((key) => typeof key !== 'string' || !MEDAL_KEYS.has(key))
+  ) {
+    return null
+  }
+  return keys as string[]
+}
+
 const router = Router()
 
 // ── GET /users/me/achievements ───────────────────────────────────
@@ -35,20 +48,21 @@ router.get('/', authRateLimit, async (req: AuthRequest, res: Response) => {
 // ── PATCH /users/me/achievements/seen ────────────────────────────
 router.patch('/seen', authRateLimit, writeRateLimit, async (req: AuthRequest, res: Response) => {
   try {
-    const keys: unknown = req.body?.keys
-    if (
-      !Array.isArray(keys) ||
-      keys.length === 0 ||
-      keys.length > MEDAL_KEYS.size ||
-      keys.some((key) => typeof key !== 'string' || !MEDAL_KEYS.has(key))
-    ) {
+    const keys = medalKeysOf(req.body)
+    if (!keys) {
       res.status(400).json({ error: 'Não foi possível salvar. Tente de novo.' })
       return
     }
 
+    const now = new Date()
+    const mine = { user_id: req.user!._id, key: { $in: keys }, unlocked_at: { $ne: null } }
+    await UserAchievement.updateMany(
+      { ...mine, announced_at: null },
+      { $set: { announced_at: now } },
+    )
     const result = await UserAchievement.updateMany(
-      { user_id: req.user!._id, key: { $in: keys }, unlocked_at: { $ne: null }, seen_at: null },
-      { $set: { seen_at: new Date() } },
+      { ...mine, seen_at: null },
+      { $set: { seen_at: now } },
     )
 
     res.json({ seen: result.modifiedCount })
@@ -57,6 +71,37 @@ router.patch('/seen', authRateLimit, writeRateLimit, async (req: AuthRequest, re
     handleDataError(res, err, 'Não foi possível salvar. Tente de novo.')
   }
 })
+
+// ── PATCH /users/me/achievements/announced ───────────────────────
+router.patch(
+  '/announced',
+  authRateLimit,
+  writeRateLimit,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const keys = medalKeysOf(req.body)
+      if (!keys) {
+        res.status(400).json({ error: 'Não foi possível salvar. Tente de novo.' })
+        return
+      }
+
+      const result = await UserAchievement.updateMany(
+        {
+          user_id: req.user!._id,
+          key: { $in: keys },
+          unlocked_at: { $ne: null },
+          announced_at: null,
+        },
+        { $set: { announced_at: new Date() } },
+      )
+
+      res.json({ announced: result.modifiedCount })
+    } catch (err) {
+      console.error('[PATCH /users/me/achievements/announced]', err)
+      handleDataError(res, err, 'Não foi possível salvar. Tente de novo.')
+    }
+  },
+)
 
 // ── POST /users/me/achievements/:key ─────────────────────────────
 router.post('/:key', authRateLimit, writeRateLimit, async (req: AuthRequest, res: Response) => {

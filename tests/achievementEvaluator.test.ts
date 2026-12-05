@@ -184,7 +184,15 @@ describe('evaluateAchievements saves what the plan unlocked', () => {
     expect(earned.map(({ medal }) => medal.key)).toContain('first_visit_copper')
     expect(write).toHaveBeenCalledWith(
       { user_id: me, key: 'first_visit_copper' },
-      { $setOnInsert: { unlocked_at: now, count: 1, progress: [], seen_at: null } },
+      {
+        $setOnInsert: {
+          unlocked_at: now,
+          count: 1,
+          progress: [],
+          seen_at: null,
+          announced_at: null,
+        },
+      },
       { upsert: true },
     )
   })
@@ -200,7 +208,7 @@ describe('evaluateAchievements saves what the plan unlocked', () => {
 
     expect(write).toHaveBeenCalledWith(
       { user_id: me, key: 'first_visit_copper', unlocked_at: null },
-      { $set: { unlocked_at: now, count: 1, progress: [], seen_at: null } },
+      { $set: { unlocked_at: now, count: 1, progress: [], seen_at: null, announced_at: null } },
     )
   })
 
@@ -600,7 +608,7 @@ describe('evaluateAchievements saves a repeat with its progress', () => {
 
     expect(write).toHaveBeenCalledWith(
       { user_id: me, key: 'club_caught_up_gold' },
-      { $set: { count: 2, seen_at: null, progress: ['2'] } },
+      { $set: { count: 2, seen_at: null, announced_at: null, progress: ['2'] } },
     )
   })
 })

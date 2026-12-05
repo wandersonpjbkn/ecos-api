@@ -15,6 +15,7 @@ export interface AchievementRecord {
   count: number
   progress: string[]
   seen_at?: Date | null
+  announced_at?: Date | null
 }
 
 export interface MentionFact {

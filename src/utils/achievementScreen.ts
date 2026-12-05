@@ -33,7 +33,7 @@ const unlockOnce = async (userId: Types.ObjectId, medal: Medal, now: Date): Prom
   try {
     const result = await UserAchievement.updateOne(
       { user_id: userId, key: medal.key, unlocked_at: null },
-      { $set: { unlocked_at: now, count: 1, progress: [], seen_at: null } },
+      { $set: { unlocked_at: now, count: 1, progress: [], seen_at: null, announced_at: null } },
       { upsert: true },
     )
     return result.upsertedCount === 1 || result.modifiedCount === 1
@@ -54,7 +54,10 @@ const addProgress = async (
       achievement.repeatable
         ? { user_id: userId, key: medal.key }
         : { user_id: userId, key: medal.key, unlocked_at: null },
-      { $addToSet: { progress: ref }, $setOnInsert: { count: 0, seen_at: null } },
+      {
+        $addToSet: { progress: ref },
+        $setOnInsert: { count: 0, seen_at: null, announced_at: null },
+      },
       { upsert: true, new: true },
     ).lean<StoredProgress>()
   } catch (err) {
@@ -75,7 +78,7 @@ const unlockByProgress = async (
   if (!stored.unlocked_at) {
     const result = await UserAchievement.updateOne(
       { user_id: userId, key: medal.key, unlocked_at: null },
-      { $set: { unlocked_at: now, count: 1, seen_at: null } },
+      { $set: { unlocked_at: now, count: 1, seen_at: null, announced_at: null } },
     )
     return result.modifiedCount === 1
   }
@@ -83,7 +86,7 @@ const unlockByProgress = async (
   if (reached <= stored.count) return false
   const result = await UserAchievement.updateOne(
     { user_id: userId, key: medal.key, count: stored.count },
-    { $set: { count: reached, seen_at: null } },
+    { $set: { count: reached, seen_at: null, announced_at: null } },
   )
   return result.modifiedCount === 1
 }
@@ -99,6 +102,7 @@ const earnedMedal = (
     count: record?.unlocked_at ? record.progress.length : 1,
     progress: record?.progress ?? [],
     seen_at: null,
+    announced_at: null,
   })
 
 export const recordScreenUse = async (

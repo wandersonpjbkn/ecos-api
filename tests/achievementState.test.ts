@@ -316,6 +316,24 @@ describe('loadAchievementState reads only what is about the person', () => {
     expect(state?.profile).toEqual({ nameChosen: false, groupName: false, formatsChosen: true })
   })
 
+  it('reads whether each medal was already seen and announced', async () => {
+    const select = vi.fn()
+    const chain: Record<string, unknown> = {
+      select: (fields: unknown) => {
+        select(fields)
+        return chain
+      },
+      lean: () => Promise.resolve([]),
+    }
+    vi.spyOn(UserAchievement, 'find').mockReturnValue(chain as never)
+
+    await loadAchievementState(me, now)
+
+    expect(String(select.mock.calls[0]?.[0]).split(' ')).toEqual(
+      expect.arrayContaining(['seen_at', 'announced_at']),
+    )
+  })
+
   it('names who holds the first medal of the club, oldest first and then by id', async () => {
     const sort = vi.fn()
     const chain: Record<string, unknown> = {

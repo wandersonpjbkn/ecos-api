@@ -21,6 +21,7 @@ export interface EarnedMedal {
   unlocked_at: Date | null
   count: number
   seen: boolean
+  announced: boolean
 }
 
 export interface LockedMedal {
@@ -58,6 +59,7 @@ export const presentEarned = (
   unlocked_at: record.unlocked_at,
   count: record.count,
   seen: Boolean(record.seen_at),
+  announced: Boolean(record.announced_at),
 })
 
 const valueOf = (

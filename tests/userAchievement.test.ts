@@ -12,6 +12,7 @@ describe('UserAchievement keeps one record per person and achievement', () => {
     expect(achievement.validateSync()).toBeUndefined()
     expect(achievement.unlocked_at).toBeNull()
     expect(achievement.seen_at).toBeNull()
+    expect(achievement.announced_at).toBeNull()
     expect(achievement.count).toBe(0)
     expect(achievement.progress).toEqual([])
   })

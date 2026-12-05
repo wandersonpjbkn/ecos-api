@@ -7,6 +7,7 @@ export interface IUserAchievement {
   count: number
   progress: string[]
   seen_at: Date | null
+  announced_at: Date | null
 }
 
 const UserAchievementSchema = new Schema<IUserAchievement>(
@@ -22,6 +23,7 @@ const UserAchievementSchema = new Schema<IUserAchievement>(
     },
     progress: { type: [String], default: [] },
     seen_at: { type: Date, default: null },
+    announced_at: { type: Date, default: null },
   },
   {
     versionKey: false,
