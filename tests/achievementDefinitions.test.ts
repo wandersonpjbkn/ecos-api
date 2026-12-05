@@ -97,6 +97,33 @@ describe('achievement definitions match the approved catalogue', () => {
     expect(detective?.medals.map(({ threshold }) => threshold)).toEqual([5, hidden])
   })
 
+  it('keeps the ones that can no longer be won in the Legacy family, at the end', () => {
+    expect(keysWhere(({ family }) => family === 'legacy')).toEqual(
+      sorted(['jurassic', 'pioneer', 'club_first']),
+    )
+    expect(ACHIEVEMENTS.slice(-3).map(({ family }) => family)).toEqual([
+      'legacy',
+      'legacy',
+      'legacy',
+    ])
+    expect(FAMILY_NAMES.legacy).toBe('Legado')
+  })
+
+  it('hides the progress only where a bar would mislead', () => {
+    expect(keysWhere(({ hidesProgress }) => hidesProgress)).toEqual(
+      sorted(['welcome_back', 'collector']),
+    )
+  })
+
+  it('describes Collector in medals, the unit it counts', () => {
+    const collector = ACHIEVEMENTS.find(({ key }) => key === 'collector')
+
+    for (const { description } of collector?.medals ?? []) {
+      expect(description).toContain('medalhas')
+      expect(description).not.toContain('conquistas')
+    }
+  })
+
   it('gives every achievement and medal a name, a family and a description', () => {
     for (const achievement of ACHIEVEMENTS) {
       expect(achievement.name.trim()).not.toBe('')

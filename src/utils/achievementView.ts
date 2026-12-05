@@ -30,8 +30,8 @@ export interface LockedMedal {
   family: string
   difficulty: Medal['difficulty']
   description: string
-  value: number
-  threshold: number
+  value?: number
+  threshold?: number
 }
 
 export interface AchievementsView {
@@ -87,7 +87,9 @@ export const presentAchievements = (state: AchievementState): AchievementsView =
     for (const medal of achievement.medals) {
       const record = state.records.get(medal.key)
       if (record?.unlocked_at) view.earned.push(presentEarned(achievement, medal, record))
+      else if (achievement.family === 'legacy') continue
       else if (achievement.hidden) view.hidden += 1
+      else if (achievement.hidesProgress) view.locked.push(describeMedal(achievement, medal))
       else
         view.locked.push({
           ...describeMedal(achievement, medal),

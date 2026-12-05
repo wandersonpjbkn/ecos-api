@@ -428,15 +428,13 @@ export const RULES: Readonly<Record<string, AchievementRule>> = {
   },
 }
 
-const OUTSIDE_FAMILY_COUNT = new Set(['family_complete', 'jurassic', 'pioneer'])
-
 const holds = (records: AchievementState['records'], key: string): boolean =>
   Boolean(records.get(key)?.unlocked_at)
 
 const completeFamilies = (records: AchievementState['records']): number => {
   const families = new Map<string, boolean>()
   for (const { key, family, medals } of ACHIEVEMENTS) {
-    if (OUTSIDE_FAMILY_COUNT.has(key)) continue
+    if (key === 'family_complete' || family === 'legacy') continue
     const held = medals.every((medal) => holds(records, medal.key))
     families.set(family, (families.get(family) ?? true) && held)
   }

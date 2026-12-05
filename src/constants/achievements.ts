@@ -18,6 +18,7 @@ export type AchievementFamily =
   | 'club_culture'
   | 'site_and_device'
   | 'site_feature'
+  | 'legacy'
 
 export interface Medal {
   key: string
@@ -39,6 +40,7 @@ export interface AchievementDefinition {
   hidden: boolean
   screen: boolean
   repeatable: boolean
+  hidesProgress: boolean
   content?: AchievementContent
   medals: readonly Medal[]
 }
@@ -61,6 +63,7 @@ export const FAMILY_NAMES: Record<AchievementFamily, string> = {
   club_culture: 'Cultura do clube',
   site_and_device: 'O site e o aparelho',
   site_feature: 'Recurso do site',
+  legacy: 'Legado',
 }
 
 type MedalSpec = readonly [difficulty: Difficulty, threshold: number, description: string]
@@ -71,6 +74,7 @@ interface AchievementSpec {
   hidden?: boolean
   screen?: boolean
   repeatable?: boolean
+  hidesProgress?: boolean
   content?: AchievementContent
   medals: readonly MedalSpec[]
 }
@@ -82,6 +86,7 @@ const define = (key: string, spec: AchievementSpec): AchievementDefinition => ({
   hidden: spec.hidden ?? false,
   screen: spec.screen ?? false,
   repeatable: spec.repeatable ?? false,
+  hidesProgress: spec.hidesProgress ?? false,
   ...(spec.content && { content: spec.content }),
   medals: spec.medals.map(([difficulty, threshold, description]) => ({
     key: `${key}_${difficulty}`,
@@ -115,6 +120,7 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     name: 'De volta',
     family: 'arrival',
     repeatable: true,
+    hidesProgress: true,
     medals: [['silver', 60, 'Volte ao Ecos depois de 60 dias sem acessar']],
   }),
   define('night_owl', {
@@ -136,11 +142,6 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     family: 'arrival',
     repeatable: true,
     medals: [['silver', 1, 'Complete um ano de conta']],
-  }),
-  define('jurassic', {
-    name: 'Jurássico',
-    family: 'arrival',
-    medals: [['gold', 1, 'Tenha conta no Ecos desde antes de 28 de setembro de 2026']],
   }),
 
   // ── Identity ──
@@ -471,11 +472,6 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     repeatable: true,
     medals: [['silver', 1, 'Mencione um autor que outra pessoa também mencionou']],
   }),
-  define('club_first', {
-    name: 'Primeira do clube',
-    family: 'between_people',
-    medals: [['silver', 1, 'Seja a primeira pessoa do clube a ganhar uma conquista']],
-  }),
   define('discoverer', {
     name: 'Descobridor',
     family: 'between_people',
@@ -537,15 +533,11 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
   define('collector', {
     name: 'Colecionador',
     family: 'meta',
+    hidesProgress: true,
     medals: [
-      ['silver', 25, 'Ganhe 25% das conquistas'],
-      ['gold', 50, 'Ganhe metade das conquistas'],
+      ['silver', 25, 'Ganhe 25% das medalhas'],
+      ['gold', 50, 'Ganhe metade das medalhas'],
     ],
-  }),
-  define('pioneer', {
-    name: 'Pioneira',
-    family: 'meta',
-    medals: [['gold', 1, 'Acesse o Ecos na primeira semana das conquistas']],
   }),
 
   // ── Reading journey ──
@@ -696,6 +688,23 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     name: 'Ficha completa',
     family: 'site_feature',
     medals: [['copper', 1, 'Preencha seu nome e o nome no grupo e escolha os formatos']],
+  }),
+
+  // ── Legacy ──
+  define('jurassic', {
+    name: 'Jurássico',
+    family: 'legacy',
+    medals: [['gold', 1, 'Tenha conta no Ecos desde antes de 28 de setembro de 2026']],
+  }),
+  define('club_first', {
+    name: 'Primeira do clube',
+    family: 'legacy',
+    medals: [['silver', 1, 'Seja a primeira pessoa do clube a ganhar uma conquista']],
+  }),
+  define('pioneer', {
+    name: 'Pioneira',
+    family: 'legacy',
+    medals: [['gold', 1, 'Acesse o Ecos na primeira semana das conquistas']],
   }),
 ]
 

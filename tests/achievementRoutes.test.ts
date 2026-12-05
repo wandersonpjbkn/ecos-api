@@ -12,7 +12,7 @@ import userRoutes from '@/routes/users.js'
 import type { AuthRequest } from '@/types/index.ts'
 import { loadAchievementState } from '@/utils/achievementState.js'
 
-import { days, me, state, unlocked } from './achievementFixtures.js'
+import { days, me, state, unlocked, visit } from './achievementFixtures.js'
 
 vi.mock('@/middleware/authenticate.js', () => ({
   authenticate: (req: AuthRequest, _res: Response, next: NextFunction) => {
@@ -121,6 +121,59 @@ describe('GET /users/me/achievements', () => {
     )
     expect(lockedOf('where_to_find_copper')).toEqual(
       expect.objectContaining({ value: 2, threshold: 3 }),
+    )
+  })
+
+  it('sends no progress for the locked medals whose bar would mislead', async () => {
+    vi.mocked(loadAchievementState).mockResolvedValue(
+      state({ visits: [visit('2026-12-04', { days_since_previous: 30 })] }),
+    )
+    vi.spyOn(UserAchievement, 'updateOne').mockResolvedValue({ upsertedCount: 1 } as never)
+
+    const res = await request(buildApp()).get('/users/me/achievements')
+    const locked = res.body.locked as Record<string, unknown>[]
+    const withoutBar = locked.filter(({ achievement }) =>
+      ['welcome_back', 'collector'].includes(achievement as string),
+    )
+
+    expect(withoutBar.map(({ key }) => key)).toEqual([
+      'welcome_back_silver',
+      'collector_silver',
+      'collector_gold',
+    ])
+    for (const medal of withoutBar) {
+      expect(medal).not.toHaveProperty('value')
+      expect(medal).not.toHaveProperty('threshold')
+    }
+  })
+
+  it('never lists a Legacy medal still locked nor counts it as hidden', async () => {
+    vi.mocked(loadAchievementState).mockResolvedValue(
+      state({ clubStart: new Date('2026-01-01T10:00:00-03:00') }),
+    )
+    vi.spyOn(UserAchievement, 'updateOne').mockResolvedValue({ upsertedCount: 1 } as never)
+    const legacy = ACHIEVEMENTS.filter(({ family }) => family === 'legacy')
+
+    const res = await request(buildApp()).get('/users/me/achievements')
+    const listed = [...res.body.earned, ...res.body.locked].map(
+      ({ achievement }: { achievement: string }) => achievement,
+    )
+
+    expect(legacy).toHaveLength(3)
+    for (const { key } of legacy) expect(listed).not.toContain(key)
+    expect(res.body.hidden).toBe(ACHIEVEMENTS.filter(({ hidden }) => hidden).length)
+  })
+
+  it('lists a Legacy medal once earned, under the Legacy family', async () => {
+    vi.mocked(loadAchievementState).mockResolvedValue(
+      state({ records: new Map([['jurassic_gold', unlocked()]]) }),
+    )
+    vi.spyOn(UserAchievement, 'updateOne').mockResolvedValue({ upsertedCount: 1 } as never)
+
+    const res = await request(buildApp()).get('/users/me/achievements')
+
+    expect(res.body.earned).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'jurassic_gold', family: 'Legado' })]),
     )
   })
 

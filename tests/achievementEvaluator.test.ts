@@ -645,18 +645,28 @@ describe('meta rules read the medals the person holds', () => {
   })
 
   it('completes a family without its impossible medals, once per family', () => {
-    const arrival = ACHIEVEMENTS.find(({ key }) => key === 'jurassic')!.family
-    const without = medalsOfFamily(arrival).filter((key) => !key.startsWith('jurassic_'))
-    const meta = medalsOfFamily('meta').filter(
-      (key) => !key.startsWith('family_complete_') && !key.startsWith('pioneer_'),
-    )
+    const arrival = medalsOfFamily('arrival')
+    const meta = medalsOfFamily('meta').filter((key) => !key.startsWith('family_complete_'))
 
-    expect(metaValue('family_complete', { records: holding(without) })).toEqual({
+    expect(metaValue('family_complete', { records: holding(arrival) })).toEqual({
       value: 1,
       count: 1,
     })
-    expect(metaValue('family_complete', { records: holding([...without, ...meta]) }).count).toBe(2)
-    expect(metaValue('family_complete', { records: holding(without.slice(1)) }).value).toBe(0)
+    expect(metaValue('family_complete', { records: holding([...arrival, ...meta]) }).count).toBe(2)
+    expect(metaValue('family_complete', { records: holding(arrival.slice(1)) }).value).toBe(0)
+  })
+
+  it('completes Between people without Club first', () => {
+    const betweenPeople = medalsOfFamily('between_people')
+
+    expect(betweenPeople.some((key) => key.startsWith('club_first_'))).toBe(false)
+    expect(metaValue('family_complete', { records: holding(betweenPeople) }).value).toBe(1)
+  })
+
+  it('never counts the Legacy family as a completed family', () => {
+    expect(metaValue('family_complete', { records: holding(medalsOfFamily('legacy')) }).value).toBe(
+      0,
+    )
   })
 
   it('makes club first whoever holds the first medal of the club', () => {
