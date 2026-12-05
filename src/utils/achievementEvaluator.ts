@@ -2,16 +2,9 @@ import { MongoServerError } from 'mongodb'
 import type { Types } from 'mongoose'
 
 import { ACHIEVEMENTS, type Medal } from '@/constants/achievements.js'
-import { User } from '@/models/User.js'
 import { UserAchievement } from '@/models/UserAchievement.js'
-import { UserVisit } from '@/models/UserVisit.js'
-import {
-  RULES,
-  type AchievementRecord,
-  type AchievementRule,
-  type AchievementState,
-  type VisitFact,
-} from '@/utils/achievementRules.js'
+import { RULES, type AchievementRule, type AchievementState } from '@/utils/achievementRules.js'
+import { loadAchievementState } from '@/utils/achievementState.js'
 
 export interface UnlockPlan {
   medal: Medal
@@ -39,36 +32,6 @@ export const planUnlocks = (
       return []
     })
   })
-
-interface StoredRecord extends AchievementRecord {
-  key: string
-}
-
-const loadState = async (userId: Types.ObjectId, now: Date): Promise<AchievementState | null> => {
-  const [user, visits, records, first] = await Promise.all([
-    User.findById(userId).select('created_at').lean(),
-    UserVisit.find({ user_id: userId })
-      .select('day night dawn days_since_previous -_id')
-      .lean<VisitFact[]>(),
-    UserAchievement.find({ user_id: userId })
-      .select('key unlocked_at count progress -_id')
-      .lean<StoredRecord[]>(),
-    UserAchievement.findOne({ unlocked_at: { $ne: null } })
-      .sort({ unlocked_at: 1 })
-      .select('unlocked_at -_id')
-      .lean(),
-  ])
-  if (!user) return null
-
-  return {
-    now,
-    userId,
-    createdAt: user.created_at,
-    visits,
-    records: new Map(records.map(({ key, ...record }) => [key, record])),
-    clubStart: first?.unlocked_at ?? null,
-  }
-}
 
 const save = async (
   userId: Types.ObjectId,
@@ -122,7 +85,7 @@ export const evaluateAchievements = async (
   userId: Types.ObjectId,
   now: Date,
 ): Promise<UnlockPlan[]> => {
-  const state = await loadState(userId, now)
+  const state = await loadAchievementState(userId, now)
   if (!state) return []
 
   const earned: UnlockPlan[] = []

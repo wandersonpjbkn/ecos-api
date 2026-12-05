@@ -3,16 +3,19 @@ import { Types } from 'mongoose'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ACHIEVEMENTS } from '@/constants/achievements.js'
-import { User } from '@/models/User.js'
 import { UserAchievement } from '@/models/UserAchievement.js'
-import { UserVisit } from '@/models/UserVisit.js'
 import { evaluateAchievements, planUnlocks } from '@/utils/achievementEvaluator.js'
 import {
   RULES,
   type AchievementRecord,
   type AchievementState,
+  type ClaimFact,
+  type MentionFact,
   type VisitFact,
 } from '@/utils/achievementRules.js'
+import { loadAchievementState } from '@/utils/achievementState.js'
+
+vi.mock('@/utils/achievementState.js', () => ({ loadAchievementState: vi.fn() }))
 
 const me = new Types.ObjectId()
 
@@ -36,6 +39,15 @@ const state = (overrides: Partial<AchievementState> = {}): AchievementState => (
   visits: [visit('2026-12-04')],
   records: new Map(),
   clubStart: new Date('2026-12-04T10:00:00-03:00'),
+  mentions: [],
+  addedForOthers: 0,
+  edits: [],
+  claims: [],
+  authorsCreated: 0,
+  firstInCategories: 0,
+  sharedAuthors: 0,
+  readersOfMine: 0,
+  readMentionedByOthers: 0,
   ...overrides,
 })
 
@@ -189,19 +201,12 @@ describe('arrival and calendar rules read the account and its visits', () => {
 describe('evaluateAchievements saves what the plan unlocked', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  const lean = (result: unknown) =>
-    ({ select: () => ({ lean: () => Promise.resolve(result) }) }) as never
-
-  const stubState = (records: unknown[] = []) => {
-    vi.spyOn(User, 'findById').mockReturnValue(
-      lean({ created_at: new Date('2026-11-01T12:00:00-03:00') }),
-    )
-    vi.spyOn(UserVisit, 'find').mockReturnValue(lean([visit('2026-12-04')]))
-    vi.spyOn(UserAchievement, 'find').mockReturnValue(lean(records))
-    vi.spyOn(UserAchievement, 'findOne').mockReturnValue({
-      sort: () => lean({ unlocked_at: new Date('2026-12-04T10:00:00-03:00') }),
-    } as never)
-  }
+  const stubState = (records: (AchievementRecord & { key: string })[] = []) =>
+    vi
+      .mocked(loadAchievementState)
+      .mockResolvedValue(
+        state({ records: new Map(records.map(({ key, ...record }) => [key, record])) }),
+      )
 
   it('creates the record of a medal earned for the first time', async () => {
     stubState()
@@ -253,5 +258,131 @@ describe('evaluateAchievements saves what the plan unlocked', () => {
     await expect(
       evaluateAchievements(me, new Date('2026-12-04T15:00:00-03:00')),
     ).resolves.toBeDefined()
+  })
+})
+
+const mention = (extra: Partial<MentionFact> = {}): MentionFact => ({
+  category: 'fantasia',
+  authors: ['author-a'],
+  reason: false,
+  pages: 300,
+  year: 2000,
+  ...extra,
+})
+
+const claim = (extra: Partial<ClaimFact> = {}): ClaimFact => ({
+  action: 'claim',
+  name: 'Ana',
+  previousNames: [],
+  affected: 1,
+  ...extra,
+})
+
+describe('mention rules read what the person mentioned', () => {
+  it('counts mentions and mentions with a reason', () => {
+    const mentions = [mention({ reason: true }), mention(), mention({ reason: true })]
+
+    expect(valueOf('first_echo', { mentions }).value).toBe(3)
+    expect(valueOf('with_reason', { mentions }).value).toBe(2)
+  })
+
+  it('counts distinct categories for the eclectic', () => {
+    const mentions = [
+      mention({ category: 'terror' }),
+      mention({ category: 'poesia' }),
+      mention({ category: 'terror' }),
+    ]
+
+    expect(valueOf('eclectic', { mentions }).value).toBe(2)
+  })
+
+  it('counts the most mentioned author for the loyal one', () => {
+    const mentions = [
+      mention({ authors: ['author-a', 'author-b'] }),
+      mention({ authors: ['author-b'] }),
+      mention({ authors: ['author-a'] }),
+      mention({ authors: ['author-b'] }),
+    ]
+
+    expect(valueOf('author_loyal', { mentions }).value).toBe(3)
+    expect(valueOf('author_loyal').value).toBe(0)
+  })
+
+  it('counts each category the person opened in the catalogue', () => {
+    expect(valueOf('new_territory', { firstInCategories: 2 })).toEqual(
+      expect.objectContaining({ value: 1, count: 2 }),
+    )
+    expect(valueOf('new_territory').value).toBe(0)
+  })
+
+  it('reads page count and year at their edges', () => {
+    const one = (extra: Partial<MentionFact>) => ({ mentions: [mention(extra)] })
+
+    expect(valueOf('doorstopper', one({ pages: 501 })).value).toBe(1)
+    expect(valueOf('doorstopper', one({ pages: 500 })).value).toBe(0)
+    expect(valueOf('short_breath', one({ pages: 199 })).value).toBe(1)
+    expect(valueOf('short_breath', one({ pages: 200 })).value).toBe(0)
+    expect(valueOf('short_breath', one({ pages: null })).value).toBe(0)
+    expect(valueOf('classic', one({ year: 1899 })).value).toBe(1)
+    expect(valueOf('classic', one({ year: 1900 })).value).toBe(0)
+    expect(valueOf('classic', one({ year: null })).value).toBe(0)
+  })
+})
+
+describe('identity rules read the claim history', () => {
+  it('counts a claim, and an inheritance by the largest claim', () => {
+    const claims = [claim({ affected: 2 }), claim({ action: 'unclaim' }), claim({ affected: 6 })]
+
+    expect(valueOf('claim', { claims }).value).toBe(1)
+    expect(valueOf('claim').value).toBe(0)
+    expect(valueOf('inheritance', { claims }).value).toBe(6)
+  })
+
+  it('finds a claim of a new name after letting go of another', () => {
+    const changed = [
+      claim({ name: 'Ana' }),
+      claim({ action: 'unclaim', name: null, previousNames: ['Ana'] }),
+      claim({ name: 'Aninha' }),
+    ]
+    const same = [
+      claim({ name: 'Ana' }),
+      claim({ action: 'unclaim', name: null, previousNames: ['Ana'] }),
+      claim({ name: 'ana' }),
+    ]
+
+    expect(valueOf('identity_crisis', { claims: changed }).value).toBe(1)
+    expect(valueOf('identity_crisis', { claims: same }).value).toBe(0)
+    expect(valueOf('identity_crisis', { claims: [claim()] }).value).toBe(0)
+  })
+})
+
+describe('curation rules read the edit history', () => {
+  const edits = [
+    { book: 'b1', field: 'cover_url', filledEmpty: true },
+    { book: 'b1', field: 'cover_url', filledEmpty: false },
+    { book: 'b2', field: 'cover_url', filledEmpty: false },
+    { book: 'b2', field: 'synopsis', filledEmpty: true },
+    { book: 'b2', field: 'synopsis', filledEmpty: true },
+  ]
+
+  it('counts edits, covers by book and filled fields once each', () => {
+    expect(valueOf('first_edit', { edits }).value).toBe(5)
+    expect(valueOf('cover_artist', { edits }).value).toBe(2)
+    expect(valueOf('detailer', { edits }).value).toBe(2)
+  })
+
+  it('counts books added for someone else', () => {
+    expect(valueOf('postman', { addedForOthers: 1 }).value).toBe(1)
+  })
+})
+
+describe('between-people rules read what others did with the person', () => {
+  it('counts readers, advice taken, shared authors and authors created', () => {
+    expect(valueOf('contagious', { readersOfMine: 4 }).value).toBe(4)
+    expect(valueOf('advice_taken', { readMentionedByOthers: 2 }).value).toBe(2)
+    expect(valueOf('soulmates', { sharedAuthors: 3 })).toEqual(
+      expect.objectContaining({ value: 1, count: 3 }),
+    )
+    expect(valueOf('discoverer', { authorsCreated: 5 }).value).toBe(5)
   })
 })
