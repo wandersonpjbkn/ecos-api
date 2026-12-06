@@ -2,11 +2,13 @@ import * as Sentry from '@sentry/node'
 import type { Response, NextFunction } from 'express'
 import jwt from 'jsonwebtoken'
 import jwksClient from 'jwks-rsa'
+import { MongoServerError } from 'mongodb'
 
 import { User } from '@/models/User.js'
 import type { AuthRequest, SupabaseJwtPayload } from '@/types/index.ts'
 import { handleDataError } from '@/utils/httpErrors.js'
 import { supabaseAccountExists } from '@/utils/supabaseAdmin.js'
+import { recordVisit } from '@/utils/visit.js'
 
 const client = jwksClient({
   jwksUri: `${process.env.SUPABASE_URL}/auth/v1/.well-known/jwks.json`,
@@ -22,6 +24,18 @@ const getSigningKey = (kid: string): Promise<string> =>
       resolve(key.getPublicKey())
     })
   })
+
+const recordVisitWithoutBlocking = async (
+  ...args: Parameters<typeof recordVisit>
+): Promise<void> => {
+  try {
+    await recordVisit(...args)
+  } catch (err) {
+    if (err instanceof MongoServerError && err.code === 11000) return
+    console.error('[authenticate] Falha ao registrar a visita:', err)
+    Sentry.captureException(err, { tags: { route: 'authenticate:visit' } })
+  }
+}
 
 export const authenticate = async (
   req: AuthRequest,
@@ -68,11 +82,13 @@ export const authenticate = async (
   const email = payload.email!
 
   try {
+    const now = new Date()
     let user = await User.findOneAndUpdate(
       { supabase_uid: payload.sub },
-      { $set: { last_seen_at: new Date() } },
-      { new: true },
+      { $set: { last_seen_at: now } },
+      { new: false },
     )
+    const previousSeenAt = user?.last_seen_at ?? null
 
     if (!user) {
       if (!(await supabaseAccountExists(payload.sub))) {
@@ -83,7 +99,7 @@ export const authenticate = async (
       const result = await User.findOneAndUpdate(
         { supabase_uid: payload.sub },
         {
-          $set: { last_seen_at: new Date() },
+          $set: { last_seen_at: now },
           $setOnInsert: { email, name: email.split('@')[0], role: 'viewer' },
         },
         {
@@ -105,6 +121,8 @@ export const authenticate = async (
       res.status(403).json({ error: 'Esta conta está suspensa.', code: 'account_suspended' })
       return
     }
+
+    await recordVisitWithoutBlocking(user._id, previousSeenAt, now)
 
     req.user = {
       _id: user._id,

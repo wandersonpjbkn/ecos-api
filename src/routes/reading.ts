@@ -4,6 +4,7 @@ import type { Response } from 'express'
 import { authRateLimit, writeRateLimit } from '@/middleware/rateLimit.js'
 import { validateObjectId } from '@/middleware/validate.js'
 import { Book } from '@/models/Book.js'
+import { ReadingEvent } from '@/models/ReadingEvent.js'
 import { READING_STATUSES, ReadingStatus, type ReadingStatusValue } from '@/models/ReadingStatus.js'
 import type { AuthRequest } from '@/types/index.ts'
 import { handleDataError } from '@/utils/httpErrors.js'
@@ -47,18 +48,24 @@ router.put(
         return
       }
 
-      const entry = await ReadingStatus.findOneAndUpdate(
+      const updatedAt = new Date()
+      const previous = await ReadingStatus.findOneAndUpdate(
         { user_id: req.user!._id, book_id: req.params.bookId },
-        { status, updated_at: new Date() },
-        {
-          upsert: true,
-          new: true,
-          runValidators: true,
-          projection: { book_id: 1, status: 1, updated_at: 1, _id: 0 },
-        },
+        { status, updated_at: updatedAt },
+        { upsert: true, new: false, runValidators: true, projection: { status: 1, _id: 0 } },
       ).lean()
 
-      res.json(entry)
+      const from = previous?.status ?? null
+      if (from !== status)
+        await ReadingEvent.create({
+          user_id: req.user!._id,
+          book_id: req.params.bookId,
+          from,
+          to: status,
+          at: updatedAt,
+        })
+
+      res.json({ book_id: req.params.bookId, status, updated_at: updatedAt })
     } catch (err) {
       console.error('[PUT /users/me/reading/:bookId]', err)
       handleDataError(res, err, 'Não foi possível salvar na sua lista. Tente de novo.')
@@ -74,7 +81,22 @@ router.delete(
   validateObjectId('bookId'),
   async (req: AuthRequest, res: Response) => {
     try {
-      await ReadingStatus.deleteOne({ user_id: req.user!._id, book_id: req.params.bookId })
+      const removed = await ReadingStatus.findOneAndDelete({
+        user_id: req.user!._id,
+        book_id: req.params.bookId,
+      })
+        .select('status -_id')
+        .lean()
+
+      if (removed)
+        await ReadingEvent.create({
+          user_id: req.user!._id,
+          book_id: req.params.bookId,
+          from: removed.status,
+          to: null,
+          at: new Date(),
+        })
+
       res.status(204).end()
     } catch (err) {
       console.error('[DELETE /users/me/reading/:bookId]', err)
