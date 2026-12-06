@@ -111,7 +111,7 @@ describe('authenticate records the day of each visit in Brasília', () => {
     expect(visit).not.toHaveBeenCalled()
   })
 
-  it('marks a visit between midnight and 4h as night', async () => {
+  it('marks a later visit between midnight and 4h as night without creating the day', async () => {
     vi.setSystemTime(new Date('2026-12-04T02:15:00-03:00'))
     vi.spyOn(User, 'findOneAndUpdate').mockResolvedValue(
       storedUser('2026-12-04T01:00:00-03:00') as never,
@@ -122,8 +122,35 @@ describe('authenticate records the day of each visit in Brasília', () => {
 
     expect(visit).toHaveBeenCalledWith(
       { user_id: me, day: '2026-12-04' },
-      { $setOnInsert: { days_since_previous: 0 }, $set: { night: true } },
+      { $set: { night: true } },
+      { upsert: false },
+    )
+  })
+
+  it('keeps the gap of the first visit when a simultaneous later one lands first', async () => {
+    vi.setSystemTime(new Date('2026-12-04T01:00:00-03:00'))
+    const seen = vi
+      .spyOn(User, 'findOneAndUpdate')
+      .mockResolvedValueOnce(storedUser('2026-11-29T20:00:00-03:00') as never)
+      .mockResolvedValueOnce(storedUser('2026-12-04T01:00:00-03:00') as never)
+    const visit = vi.spyOn(UserVisit, 'updateOne').mockResolvedValue({} as never)
+
+    await run()
+    await run()
+
+    expect(seen).toHaveBeenCalledTimes(2)
+    expect(visit).toHaveBeenCalledTimes(2)
+    expect(visit).toHaveBeenNthCalledWith(
+      1,
+      { user_id: me, day: '2026-12-04' },
+      { $setOnInsert: { days_since_previous: 5 }, $set: { night: true } },
       { upsert: true },
+    )
+    expect(visit).toHaveBeenNthCalledWith(
+      2,
+      { user_id: me, day: '2026-12-04' },
+      { $set: { night: true } },
+      { upsert: false },
     )
   })
 

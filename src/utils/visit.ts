@@ -38,9 +38,19 @@ export const recordVisit = async (
   const night = current.hour < 4
   const dawn = current.hour >= 5 && current.hour < 7
 
-  if (previous?.day === current.day && !night && !dawn) return
+  const sameDay = previous?.day === current.day
+  if (sameDay && !night && !dawn) return
 
   const flags = { ...(night && { night: true }), ...(dawn && { dawn: true }) }
+
+  if (sameDay) {
+    await UserVisit.updateOne(
+      { user_id: userId, day: current.day },
+      { $set: flags },
+      { upsert: false },
+    )
+    return
+  }
 
   await UserVisit.updateOne(
     { user_id: userId, day: current.day },
