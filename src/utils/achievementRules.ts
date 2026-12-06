@@ -235,7 +235,8 @@ const putBackAfterReading = (marks: readonly ReadingMarkFact[]): boolean =>
   marks.some(
     (mark, index) =>
       mark.to === 'quero_ler' &&
-      marks.slice(0, index).some(({ book, to }) => book === mark.book && to === 'lido'),
+      (mark.from === 'lido' ||
+        marks.slice(0, index).some(({ book, to }) => book === mark.book && to === 'lido')),
   )
 
 const caughtUp = (state: AchievementState, achievement: AchievementDefinition): RuleResult => {

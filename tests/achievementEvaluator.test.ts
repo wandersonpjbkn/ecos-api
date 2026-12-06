@@ -521,6 +521,12 @@ describe('dated rules read when each book was marked', () => {
     ).toBe(1)
     expect(valueOf('reread', { marks: [mark('b0', '2026-11-01', 'quero_ler')] }).value).toBe(0)
   })
+
+  it('finds a book read before the reading events put back on the list', () => {
+    expect(
+      valueOf('reread', { marks: [mark('b0', '2026-12-06', 'quero_ler', 'lido')] }).value,
+    ).toBe(1)
+  })
 })
 
 describe('club rules read the meetings and the highlights', () => {
